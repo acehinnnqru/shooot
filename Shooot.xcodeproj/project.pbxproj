@@ -10,6 +10,14 @@
 		A10000000000000000000001 /* ShoootApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000001 /* ShoootApp.swift */; };
 		A10000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ContentView.swift */; };
 		A10000000000000000000003 /* ScreenCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* ScreenCapture.swift */; };
+		A10000000000000000000005 /* AreaSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* AreaSelection.swift */; };
+		A10000000000000000000006 /* GlobalShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* GlobalShortcuts.swift */; };
+		A10000000000000000000007 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* AppPreferences.swift */; };
+		A10000000000000000000008 /* CaptureOutputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* CaptureOutputs.swift */; };
+		B00000000000000000000010 /* ShoootTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002 /* ShoootTests.swift */; };
+		B00000000000000000000011 /* ScreenCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* ScreenCapture.swift */; };
+		B00000000000000000000012 /* AreaSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* AreaSelection.swift */; };
+		B00000000000000000000013 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* AppPreferences.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -17,6 +25,13 @@
 		A20000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		A20000000000000000000003 /* ScreenCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenCapture.swift; sourceTree = "<group>"; };
 		A20000000000000000000004 /* Shooot.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Shooot.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		A20000000000000000000005 /* AreaSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaSelection.swift; sourceTree = "<group>"; };
+		A20000000000000000000006 /* GlobalShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcuts.swift; sourceTree = "<group>"; };
+		A20000000000000000000007 /* AppPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPreferences.swift; sourceTree = "<group>"; };
+		A20000000000000000000008 /* CaptureOutputs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureOutputs.swift; sourceTree = "<group>"; };
+		A20000000000000000000009 /* Shooot.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Shooot.entitlements; sourceTree = "<group>"; };
+		B00000000000000000000001 /* ShoootTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ShoootTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B00000000000000000000002 /* ShoootTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoootTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -34,6 +49,7 @@
 			isa = PBXGroup;
 			children = (
 				A40000000000000000000002 /* Shooot */,
+				B00000000000000000000003 /* Tests */,
 				A40000000000000000000003 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -44,6 +60,11 @@
 				A20000000000000000000001 /* ShoootApp.swift */,
 				A20000000000000000000002 /* ContentView.swift */,
 				A20000000000000000000003 /* ScreenCapture.swift */,
+				A20000000000000000000005 /* AreaSelection.swift */,
+				A20000000000000000000006 /* GlobalShortcuts.swift */,
+				A20000000000000000000007 /* AppPreferences.swift */,
+				A20000000000000000000008 /* CaptureOutputs.swift */,
+				A20000000000000000000009 /* Shooot.entitlements */,
 			);
 			path = Shooot;
 			sourceTree = "<group>";
@@ -51,9 +72,16 @@
 		A40000000000000000000003 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				B00000000000000000000001 /* ShoootTests.xctest */,
 				A20000000000000000000004 /* Shooot.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		B00000000000000000000003 /* Tests */ = {
+			isa = PBXGroup;
+			children = (B00000000000000000000002 /* ShoootTests.swift */,);
+			path = Tests;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -75,6 +103,17 @@
 			productName = Shooot;
 			productReference = A20000000000000000000004 /* Shooot.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B00000000000000000000004 /* ShoootTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B00000000000000000000006 /* ShoootTests build configurations */;
+			buildPhases = (B00000000000000000000005 /* Sources */,);
+			buildRules = ();
+			dependencies = ();
+			name = ShoootTests;
+			productName = ShoootTests;
+			productReference = B00000000000000000000001 /* ShoootTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -99,6 +138,7 @@
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				B00000000000000000000004 /* ShoootTests */,
 				A50000000000000000000001 /* Shooot */,
 			);
 		};
@@ -122,6 +162,21 @@
 				A10000000000000000000001 /* ShoootApp.swift in Sources */,
 				A10000000000000000000002 /* ContentView.swift in Sources */,
 				A10000000000000000000003 /* ScreenCapture.swift in Sources */,
+				A10000000000000000000005 /* AreaSelection.swift in Sources */,
+				A10000000000000000000006 /* GlobalShortcuts.swift in Sources */,
+				A10000000000000000000007 /* AppPreferences.swift in Sources */,
+				A10000000000000000000008 /* CaptureOutputs.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B00000000000000000000005 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				B00000000000000000000010 /* ShoootTests.swift in Sources */,
+				B00000000000000000000011 /* ScreenCapture.swift in Sources */,
+				B00000000000000000000012 /* AreaSelection.swift in Sources */,
+				B00000000000000000000013 /* AppPreferences.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -157,6 +212,7 @@
 		A80000000000000000000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Shooot/Shooot.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
@@ -166,6 +222,7 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_LSUIElement = YES;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.acehinnnqru.Shooot;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -177,6 +234,7 @@
 		A80000000000000000000004 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Shooot/Shooot.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
@@ -186,10 +244,31 @@
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_LSUIElement = YES;
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.acehinnnqru.Shooot;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		B00000000000000000000007 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.acehinnnqru.ShoootTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		B00000000000000000000008 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.acehinnnqru.ShoootTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -211,6 +290,15 @@
 			buildConfigurations = (
 				A80000000000000000000003 /* Debug */,
 				A80000000000000000000004 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		B00000000000000000000006 /* ShoootTests build configurations */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B00000000000000000000007 /* Debug */,
+				B00000000000000000000008 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

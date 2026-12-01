@@ -1,0 +1,303 @@
+<div id="shooot-preview" class="viz-dotted-background">
+  <button type="button" id="ss-reopen" class="control" hidden>Open Shooot Settings</button>
+  <section id="ss-sheet" class="sheet" aria-label="Shooot settings preview">
+    <header class="titlebar">
+      <i data-lucide="settings" aria-hidden="true"></i>
+      <h2>Shooot Settings</h2>
+      <button type="button" class="control close" id="ss-close" aria-label="Close settings">×</button>
+    </header>
+    <div class="content">
+    <section aria-labelledby="ss-key-heading">
+      <h3 id="ss-key-heading">Keyboard shortcuts</h3>
+      <div class="group shortcuts">
+        <div class="setting">
+          <i data-lucide="scan" aria-hidden="true"></i>
+          <span class="name">Capture Area<span class="detail">Drag to select. Press Space to pick a window.</span></span>
+          <button type="button" class="control key" aria-label="Set Capture Area shortcut"><kbd>⌃</kbd><kbd>⇧</kbd><kbd>4</kbd></button>
+        </div>
+        <div class="setting">
+          <i data-lucide="monitor" aria-hidden="true"></i>
+          <span class="name">Capture This Display<span class="detail">The display under the pointer.</span></span>
+          <button type="button" class="control key" aria-label="Set Capture This Display shortcut">+ Set Shortcut</button>
+        </div>
+        <div class="setting">
+          <i data-lucide="panels-top-left" aria-hidden="true"></i>
+          <span class="name">Capture All Displays<span class="detail">Combine the displays into one image.</span></span>
+          <button type="button" class="control key" aria-label="Set Capture All Displays shortcut">+ Set Shortcut</button>
+        </div>
+        <div class="setting">
+          <i data-lucide="app-window" aria-hidden="true"></i>
+          <span class="name">Capture Focused Window<span class="detail">The window receiving keyboard input.</span></span>
+          <button type="button" class="control key" aria-label="Set Capture Focused Window shortcut">+ Set Shortcut</button>
+        </div>
+      </div>
+      <p class="feedback" id="ss-key-feedback" role="status"></p>
+    </section>
+    <section aria-labelledby="ss-output-heading">
+      <h3 id="ss-output-heading">After capture</h3>
+      <div class="group outputs">
+      <div class="setting">
+        <label for="ss-copy">Copy to Clipboard</label>
+        <input id="ss-copy" class="switch" type="checkbox" role="switch" checked>
+      </div>
+      <div class="setting">
+        <label for="ss-preview-mode">Preview</label>
+        <select id="ss-preview-mode"><option>Off</option><option selected>Thumbnail</option><option>Window</option></select>
+      </div>
+      <div class="subsetting" id="ss-corner-row">
+        <label for="ss-corner">Thumbnail corner</label>
+        <select id="ss-corner"><option>Top Left</option><option>Top Right</option><option>Bottom Left</option><option selected>Bottom Right</option></select>
+      </div>
+      <div class="setting">
+        <label for="ss-save">Save to Folder</label>
+        <input id="ss-save" class="switch" type="checkbox" role="switch">
+      </div>
+      <div class="subsetting">
+        <span id="ss-destination">No folder selected</span>
+        <button type="button" class="control" id="ss-choose" aria-expanded="false" aria-controls="ss-folder-picker">Choose…</button>
+      </div>
+      <fieldset id="ss-folder-picker" hidden>
+        <legend>Example folders</legend>
+        <button type="button" class="control" data-folder="Pictures">Pictures</button>
+        <button type="button" class="control" data-folder="Documents">Documents</button>
+        <button type="button" class="control" id="ss-cancel">Cancel</button>
+      </fieldset>
+      </div>
+      <p class="feedback" id="ss-feedback" role="status"></p>
+    </section>
+    </div>
+  </section>
+</div>
+<style>
+  #shooot-preview {
+    --window: light-dark(#f4f4f5, #2d2e30);
+    --ink: light-dark(#202124, #f3f3f4);
+    --caption: light-dark(#5f6065, #babcc1);
+    --fill: color-mix(in srgb, var(--ink) 3.5%, transparent);
+    --hairline: color-mix(in srgb, var(--ink) 8%, transparent);
+    --hover: color-mix(in srgb, var(--ink) 10%, transparent);
+    --on: light-dark(#2670bc, #457dc4);
+    color-scheme: light dark; color: var(--ink);
+    font: 13px -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+    display: grid; justify-items: center; padding: 28px 12px;
+  }
+  #shooot-preview * { box-sizing: border-box; }
+  #shooot-preview [hidden] { display: none !important; }
+  #shooot-preview .sheet {
+    width: min(100%, 540px); align-self: start; background: var(--window);
+    border-radius: 20px; box-shadow: 0 8px 24px light-dark(#1d243324, #0005);
+  }
+  #shooot-preview .titlebar {
+    display: flex; align-items: center; gap: 10px; padding: 12px 14px 12px 18px;
+    border-bottom: 1px solid var(--hairline);
+  }
+  #shooot-preview .titlebar svg { width: 18px; height: 18px; color: var(--caption); }
+  #shooot-preview h2 { margin: 0; font-size: 16px; font-weight: 500; }
+  #shooot-preview .content { display: grid; gap: 24px; padding: 16px 18px; }
+  #shooot-preview h3 { margin: 0 2px 10px; color: var(--caption); font-size: 12px; font-weight: 500; }
+  #shooot-preview .group { background: var(--fill); border-radius: 10px; padding: 0 12px; }
+  #shooot-preview button, #shooot-preview select { font: inherit; color: inherit; }
+  #shooot-preview .setting, #shooot-preview .subsetting {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    min-height: 36px; overflow-wrap: anywhere;
+  }
+  #shooot-preview .shortcuts .setting { position: relative; min-height: 54px; padding: 12px 0; }
+  #shooot-preview .shortcuts .setting ~ .setting::before {
+    content: ""; position: absolute; top: 0; left: 30px; right: 0; height: 1px; background: var(--hairline);
+  }
+  #shooot-preview .shortcuts svg { width: 15px; height: 15px; color: var(--caption); flex: none; }
+  #shooot-preview .name { flex: 1; }
+  #shooot-preview .detail { display: block; font-size: 11px; font-weight: 400; color: var(--caption); margin-top: 4px; }
+  #shooot-preview .subsetting { min-height: 27px; color: var(--caption); font-size: 11px; }
+  #shooot-preview .outputs { padding-block: 5px; }
+  #shooot-preview .name, #shooot-preview .setting label { font-weight: 500; }
+  #shooot-preview .control, #shooot-preview select {
+    background: transparent; border: none; border-radius: 8px; color: var(--ink);
+    min-height: 26px; padding: 4px 9px; font-size: 12px;
+  }
+  #shooot-preview .control:hover, #shooot-preview select:hover { background: var(--hover); }
+  #shooot-preview select { text-align-last: right; padding-right: 2px; }
+  #shooot-preview .close { margin-left: auto; font-size: 18px; line-height: 1; }
+  #shooot-preview .key { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; white-space: nowrap; color: var(--caption); }
+  #shooot-preview kbd {
+    display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding-inline: 5px;
+    font: 500 12px ui-monospace, monospace; color: var(--ink); border-radius: 6px;
+    background: color-mix(in srgb, var(--ink) 4.5%, transparent);
+    box-shadow: inset 0 0 0 1px var(--hairline);
+  }
+  #shooot-preview .switch {
+    appearance: none; flex: none; width: 32px; height: 19px; margin: 0;
+    border-radius: 12px; position: relative; background: light-dark(#aaa9a5, #676660);
+  }
+  #shooot-preview .switch:checked { background: var(--on); }
+  #shooot-preview .switch::after {
+    content: ""; position: absolute; width: 15px; height: 15px; top: 2px; left: 2px;
+    border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003;
+  }
+  #shooot-preview .switch:checked::after { left: 15px; }
+  #shooot-preview fieldset { margin: 12px 0 0; padding: 0; border: 0; }
+  #shooot-preview legend, #shooot-preview .feedback { font-size: 12px; color: var(--caption); }
+  #shooot-preview legend { margin-bottom: 6px; }
+  #shooot-preview .feedback { margin: 8px 2px 0; }
+  #shooot-preview .feedback:empty { margin: 0; }
+  @media (max-width: 400px) {
+    #shooot-preview { padding: 14px 4px; }
+    #shooot-preview .content { padding-inline: 12px; }
+    #shooot-preview .shortcuts .setting { gap: 7px; }
+    #shooot-preview .key { padding-inline: 4px; }
+  }
+</style>
+<script>
+(() => {
+  const root = document.getElementById("shooot-preview");
+  const get = id => root.querySelector("#ss-" + id);
+  const keys = [...root.querySelectorAll(".key")];
+  const state = {
+    copy: true, preview: "Thumbnail", corner: "Bottom Right",
+    save: false, folder: "", shortcuts: ["⌃⇧4", "", "", ""]
+  };
+  let recording = -1;
+  let choosing = false;
+  let enableAfterChoice = false;
+  function render() {
+    get("copy").checked = state.copy;
+    get("preview-mode").value = state.preview;
+    get("corner-row").hidden = state.preview !== "Thumbnail";
+    get("corner").value = state.corner;
+    get("save").checked = state.save;
+    get("destination").textContent = state.folder || "No folder selected";
+    get("folder-picker").hidden = !choosing;
+    get("choose").setAttribute("aria-expanded", String(choosing));
+    keys.forEach((key, i) => {
+      const shortcut = state.shortcuts[i];
+      key.setAttribute("aria-label", key.closest(".setting").querySelector(".name").firstChild.textContent +
+        (shortcut ? " shortcut, " + shortcut : ", set shortcut"));
+      if (i === recording || !shortcut) {
+        key.textContent = i === recording ? "Press keys…" : "+ Set Shortcut";
+        return;
+      }
+      key.replaceChildren(...Array.from(shortcut, symbol => {
+        const cap = document.createElement("kbd");
+        cap.textContent = symbol;
+        return cap;
+      }));
+    });
+  }
+  function remember() {
+    render();
+    window.openai?.setWidgetState?.({privateContent: {...state, shortcuts: [...state.shortcuts]}})?.catch(() => {});
+  }
+  function restore(snapshot) {
+    const saved = snapshot?.privateContent;
+    if (!saved) return;
+    for (const key of ["copy", "save"]) if (typeof saved[key] === "boolean") state[key] = saved[key];
+    for (const [key, allowed] of Object.entries({
+      preview: ["Off", "Thumbnail", "Window"],
+      folder: ["", "Pictures", "Documents"], corner: ["Top Left", "Top Right", "Bottom Left", "Bottom Right"]
+    })) if (allowed.includes(saved[key])) state[key] = saved[key];
+    if (Array.isArray(saved.shortcuts) && saved.shortcuts.length === 4 &&
+        saved.shortcuts.every(key => typeof key === "string")) state.shortcuts = [...saved.shortcuts];
+    render();
+  }
+  function setOutput(key, value) {
+    const next = {...state, [key]: value};
+    if (!next.copy && next.preview === "Off" && !next.save) {
+      get("feedback").textContent = "Keep a clipboard, preview or folder destination enabled.";
+      render();
+      return;
+    }
+    get("feedback").textContent = "";
+    state[key] = value;
+    remember();
+  }
+  function closeSettings() {
+    choosing = false;
+    recording = -1;
+    get("feedback").textContent = "";
+    get("key-feedback").textContent = "";
+    get("sheet").hidden = true;
+    get("reopen").hidden = false;
+    get("reopen").focus();
+  }
+  get("close").onclick = closeSettings;
+  get("reopen").onclick = () => {
+    get("reopen").hidden = true;
+    get("sheet").hidden = false;
+    render();
+    get("close").focus();
+  };
+  get("sheet").onkeydown = e => {
+    if (e.key !== "Escape") return;
+    e.preventDefault();
+    if (choosing) closePicker();
+    else closeSettings();
+  };
+  get("copy").onchange = e => setOutput("copy", e.target.checked);
+  get("preview-mode").onchange = e => setOutput("preview", e.target.value);
+  get("corner").onchange = e => { state.corner = e.target.value; remember(); };
+  function pickFolder(enable) {
+    enableAfterChoice = enable;
+    choosing = true;
+    render();
+    root.querySelector("[data-folder]").focus();
+  }
+  get("choose").onclick = () => pickFolder(false);
+  get("save").onchange = e => {
+    if (e.target.checked && !state.folder) pickFolder(true);
+    else setOutput("save", e.target.checked);
+  };
+  function closePicker() {
+    choosing = false;
+    render();
+    get(enableAfterChoice ? "save" : "choose").focus();
+  }
+  for (const button of root.querySelectorAll("[data-folder]")) button.onclick = () => {
+    state.folder = button.dataset.folder;
+    if (enableAfterChoice) state.save = true;
+    get("feedback").textContent = "";
+    closePicker();
+    remember();
+  };
+  get("cancel").onclick = closePicker;
+  keys.forEach((button, index) => {
+    button.onclick = () => {
+      recording = index;
+      button.closest(".setting").after(get("key-feedback"));
+      get("key-feedback").textContent = "Press a shortcut. Delete clears it. Esc cancels.";
+      render();
+    };
+    button.onblur = () => {
+      recording = -1;
+      get("key-feedback").textContent = "";
+      render();
+    };
+    button.onkeydown = e => {
+      if (recording !== index || e.key === "Tab") return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
+      if (e.key !== "Escape") {
+        const clear = ["Delete", "Backspace"].includes(e.key);
+        const modifiers = (e.ctrlKey ? "⌃" : "") + (e.altKey ? "⌥" : "") +
+          (e.shiftKey ? "⇧" : "") + (e.metaKey ? "⌘" : "");
+        if (!clear && (!modifiers || e.key.length !== 1)) {
+          get("key-feedback").textContent = "Use a modifier with a letter, number or symbol.";
+          return;
+        }
+        const shortcut = clear ? "" : modifiers + e.key.toUpperCase();
+        if (shortcut && state.shortcuts.some((key, i) => key === shortcut && i !== index)) {
+          get("key-feedback").textContent = "Another capture command already uses this shortcut.";
+          return;
+        }
+        state.shortcuts[index] = shortcut;
+      }
+      recording = -1;
+      get("key-feedback").textContent = "";
+      remember();
+    };
+  });
+  restore(window.openai?.widgetState);
+  window.addEventListener("openai:set_globals", e => restore(e.detail?.globals?.widgetState));
+  render();
+})();
+</script>

@@ -1,68 +1,233 @@
 import AppKit
-import ScreenCaptureKit
 import SwiftUI
-import UniformTypeIdentifiers
+
+@MainActor
+final class SettingsPanelController: NSObject, NSWindowDelegate {
+    private let preferences: AppPreferences
+    private let shortcuts: GlobalShortcuts
+    private var panel: SettingsPanel?
+
+    init(preferences: AppPreferences, shortcuts: GlobalShortcuts) {
+        self.preferences = preferences
+        self.shortcuts = shortcuts
+    }
+
+    func show() {
+        if panel == nil {
+            let window = SettingsPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 590),
+                                       styleMask: [.borderless], backing: .buffered, defer: false)
+            window.title = "Shooot Settings"
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            window.hasShadow = true
+            window.hidesOnDeactivate = false
+            window.isReleasedWhenClosed = false
+            window.delegate = self
+            window.contentView = NSHostingView(rootView: ContentView(preferences: preferences, shortcuts: shortcuts) {
+                [weak window] in window?.close()
+            })
+            if let screen = NSScreen.main {
+                window.setContentSize(NSSize(width: min(540, screen.visibleFrame.width),
+                                             height: min(590, screen.visibleFrame.height)))
+            }
+            window.center()
+            panel = window
+        }
+        NSApp.activate()
+        panel?.makeKeyAndOrderFront(nil)
+    }
+
+    func windowDidResignKey(_ notification: Notification) { shortcuts.cancelRecording() }
+    func windowWillClose(_ notification: Notification) { shortcuts.cancelRecording() }
+}
+
+private final class SettingsPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+    override func cancelOperation(_ sender: Any?) { close() }
+}
 
 struct ContentView: View {
-    @State private var isCapturing = false
-    @State private var errorMessage: String?
+    @ObservedObject var preferences: AppPreferences
+    @ObservedObject var shortcuts: GlobalShortcuts
+    let close: () -> Void
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "camera.viewfinder")
-                .font(.system(size: 40))
-                .foregroundStyle(.tint)
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                HStack(spacing: 10) {
+                    Image(systemName: "gearshape").foregroundStyle(.secondary).frame(width: 20)
+                    Text("Shooot Settings").fontWeight(.medium)
+                    Spacer(minLength: 0)
+                }
+                .font(.system(size: 16))
+                .overlay { HeaderDragRegion() }
+
+                Button(action: close) { Image(systemName: "xmark").frame(width: 14, height: 16) }
+                    .buttonStyle(SettingsButtonStyle())
+                    .keyboardShortcut("w", modifiers: .command)
+                    .accessibilityLabel("Close settings")
+                    .help("Close Settings")
+            }
+            .padding(.leading, 18)
+            .padding(.trailing, 14)
+            .padding(.vertical, 12)
+            Divider().opacity(0.5)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    group("Keyboard shortcuts") {
+                        ForEach(CaptureMode.allCases) { mode in
+                            if mode != CaptureMode.allCases.first { Divider().opacity(0.35).padding(.leading, 42) }
+                            shortcutRow(mode)
+                        }
+                    }
+                    group("After capture") {
+                        outputControls
+                    }
+                    if let error = preferences.outputError {
+                        Text(error).font(.system(size: 12)).foregroundStyle(.orange)
+                            .accessibilityLabel("Output setting: \(error)")
+                    }
+                }
+                .padding(.horizontal, 18)
+                .padding(.vertical, 16)
+            }
+        }
+        .background { PanelMaterial() }
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .controlSize(.small)
+    }
+
+    private func group<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title)
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                .padding(.horizontal, 2).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0, content: rows)
+                .background(.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 10))
+        }
+    }
+
+    private func shortcutRow(_ mode: CaptureMode) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: mode.symbol).foregroundStyle(.secondary).frame(width: 20)
                 .accessibilityHidden(true)
-
-            VStack(spacing: 4) {
-                Text("Main Display")
-                    .font(.title2.bold())
-                Text("Save a PNG with Shooot’s windows hidden.")
-                    .foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(mode.title).font(.system(size: 13, weight: .medium))
+                Text(mode.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                if let error = shortcuts.errors[mode] {
+                    Text(error).font(.system(size: 11)).foregroundStyle(.orange)
+                }
             }
-
-            Button("Take Screenshot…") {
-                Task { await takeScreenshot() }
+            Spacer(minLength: 4)
+            Button { shortcuts.beginRecording(mode) } label: {
+                if shortcuts.recording == mode {
+                    Text("Press keys…").foregroundStyle(.tint)
+                } else if let shortcut = shortcuts.shortcuts[mode] {
+                    HStack(spacing: 4) {
+                        ForEach(Array(shortcut.keycaps.enumerated()), id: \.offset) { _, key in
+                            Text(key)
+                                .font(.system(size: 12, weight: .medium, design: .monospaced))
+                                .padding(.horizontal, 5).frame(minWidth: 22, minHeight: 22)
+                                .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 6))
+                                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(.primary.opacity(0.08)) }
+                        }
+                    }
+                } else {
+                    Label("Set Shortcut", systemImage: "plus").foregroundStyle(.secondary)
+                }
             }
-            .keyboardShortcut(.defaultAction)
-            .buttonStyle(.borderedProminent)
-            .disabled(isCapturing)
+            .buttonStyle(SettingsButtonStyle())
+            .accessibilityLabel("Set \(mode.title) shortcut")
+            .accessibilityValue(shortcuts.shortcuts[mode]?.keycaps.joined() ?? "Unassigned")
+            .help("Press a shortcut, Delete to clear, or Esc to cancel.")
         }
-        .padding(32)
-        .frame(width: 380)
-        .alert("Screenshot Failed", isPresented: Binding(
-            get: { errorMessage != nil },
-            set: { if !$0 { errorMessage = nil } }
-        )) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(errorMessage ?? "")
-        }
+        .padding(12)
     }
 
-    @MainActor
-    private func takeScreenshot() async {
-        guard !isCapturing else { return }
-        isCapturing = true
-        defer { isCapturing = false }
-
-        do {
-            let image = try await ScreenCapture.mainDisplay()
-            let panel = NSSavePanel()
-            panel.allowedContentTypes = [.png]
-            let timestamp = Date.now.ISO8601Format().replacingOccurrences(of: ":", with: "-")
-            panel.nameFieldStringValue = "Screenshot \(timestamp).png"
-            guard await panel.begin() == .OK, let url = panel.url else { return }
-
-            let bitmap = NSBitmapImageRep(cgImage: image)
-            guard let data = bitmap.representation(using: .png, properties: [:]) else {
-                throw CocoaError(.fileWriteUnknown)
+    @ViewBuilder private var outputControls: some View {
+        VStack(spacing: 8) {
+            controlRow("Copy to Clipboard") {
+                Toggle("Copy to Clipboard", isOn: Binding(get: { preferences.copyToClipboard }, set: preferences.setCopy))
+                    .labelsHidden().toggleStyle(.switch)
             }
-            try data.write(to: url, options: .atomic)
-        } catch let error as SCStreamError where error.code == .userDeclined {
-            errorMessage = "Allow Shooot to record the screen in System Settings under Privacy & Security, then reopen Shooot and try again."
-        } catch {
-            errorMessage = error.localizedDescription
+            controlRow("Preview") {
+                Picker("Preview", selection: Binding(get: { preferences.preview }, set: preferences.setPreview)) {
+                    ForEach(PreviewMode.allCases) { Text($0.title).tag($0) }
+                }
+                .labelsHidden().pickerStyle(.menu).buttonStyle(.borderless).fixedSize()
+            }
+            if preferences.preview == .thumbnail {
+                controlRow("Thumbnail corner", secondary: true) {
+                    Picker("Thumbnail corner", selection: Binding(get: { preferences.corner }, set: preferences.setCorner)) {
+                        ForEach(PreviewCorner.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden().pickerStyle(.menu).buttonStyle(.borderless).fixedSize()
+                }
+            }
+            controlRow("Save to Folder") {
+                Toggle("Save to Folder", isOn: Binding(get: { preferences.saveToFolder }, set: preferences.setSave))
+                    .labelsHidden().toggleStyle(.switch)
+            }
+            controlRow(preferences.folderName ?? "No folder selected", secondary: true) {
+                Button("Choose…") { _ = preferences.chooseFolder() }
+                    .buttonStyle(SettingsButtonStyle()).accessibilityLabel("Choose save folder")
+            }
         }
+        .padding(12)
     }
+
+    private func controlRow<Control: View>(_ title: String, secondary: Bool = false,
+                                            @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: 12) {
+            Text(title)
+                .font(.system(size: secondary ? 11 : 13, weight: secondary ? .regular : .medium))
+                .foregroundStyle(secondary ? .secondary : .primary)
+                .lineLimit(2).truncationMode(.middle)
+            Spacer(minLength: 8)
+            control()
+        }
+        .frame(minHeight: 24)
+    }
+}
+
+private struct SettingsButtonStyle: ButtonStyle {
+    @State private var hovered = false
+    @Environment(\.isFocused) private var focused
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .frame(minHeight: 26)
+            .background(.primary.opacity(configuration.isPressed ? 0.16 : hovered ? 0.08 : 0),
+                        in: RoundedRectangle(cornerRadius: 8))
+            .overlay {
+                if focused {
+                    RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2)
+                }
+            }
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
+    }
+}
+
+private struct PanelMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = .hudWindow
+        view.blendingMode = .behindWindow
+        view.state = .active
+        return view
+    }
+    func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
+}
+
+private struct HeaderDragRegion: NSViewRepresentable {
+    final class DragView: NSView {
+        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    }
+    func makeNSView(context: Context) -> DragView { DragView() }
+    func updateNSView(_ nsView: DragView, context: Context) {}
 }
