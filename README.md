@@ -8,7 +8,7 @@ Open `Shooot.xcodeproj` in Xcode, select the **Shooot** scheme and **My Mac**, t
 
 Click the viewfinder in the menu bar to capture an area, the display under the pointer, all displays, or the focused window. All-display captures preserve the desktop arrangement in one image. The focused-window command captures the active app’s front document or modal dialog. If a floating palette has keyboard focus, use Space in area capture to pick it directly.
 
-On first capture, macOS may ask for Screen Recording access. Allow Shooot in **System Settings → Privacy & Security**, then reopen it if prompted.
+On first capture, allow the running build in **System Settings → Privacy & Security → Screen & System Audio Recording**, then quit and reopen it. Xcode runs **Shooot Debug** (`com.acehinnnqru.Shooot.Debug`). The release build is **Shooot** (`com.acehinnnqru.Shooot`). Each has its own permission and preferences.
 
 ## Settings
 

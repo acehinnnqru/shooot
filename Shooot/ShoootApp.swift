@@ -4,6 +4,7 @@ import ScreenCaptureKit
 @main
 @MainActor
 final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    private let displayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Shooot"
     private let preferences = AppPreferences()
     private lazy var shortcuts = GlobalShortcuts { [weak self] mode in self?.handleShortcut(mode) }
     private lazy var settings = SettingsPanelController(preferences: preferences, shortcuts: shortcuts)
@@ -23,10 +24,10 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        let icon = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: "Shooot")
+        let icon = NSImage(systemSymbolName: "camera.viewfinder", accessibilityDescription: displayName)
         icon?.isTemplate = true
         statusItem.button?.image = icon
-        statusItem.button?.toolTip = "Shooot"
+        statusItem.button?.toolTip = displayName
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = self
@@ -38,7 +39,7 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         let settingsItem = menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
-        let quit = menu.addItem(withTitle: "Quit Shooot", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        let quit = menu.addItem(withTitle: "Quit \(displayName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         statusItem.menu = menu
         _ = shortcuts
@@ -103,7 +104,7 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             } catch let error as SCStreamError where error.code == .userDeclined {
                 let alert = NSAlert()
                 alert.messageText = "Screen Recording Access Needed"
-                alert.informativeText = "Allow Shooot to capture your screen in Privacy & Security. Reopen Shooot if macOS asks, then try again."
+                alert.informativeText = "Allow \(displayName) in System Settings → Privacy & Security → Screen & System Audio Recording. Then quit and reopen \(displayName) and try again."
                 alert.addButton(withTitle: "Open System Settings")
                 alert.addButton(withTitle: "Cancel")
                 NSApp.activate()
