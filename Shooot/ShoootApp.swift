@@ -35,12 +35,18 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let item = menu.addItem(withTitle: mode.title, action: #selector(captureFromMenu(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = mode.rawValue
+            item.allowsAutomaticKeyEquivalentLocalization = false
         }
         menu.addItem(.separator())
         let settingsItem = menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
         let quit = menu.addItem(withTitle: "Quit \(displayName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
+        // Assigning an image before clearing it opts out of AppKit's default action icons.
+        for item in [settingsItem, quit] {
+            item.image = NSImage()
+            item.image = nil
+        }
         statusItem.menu = menu
         _ = shortcuts
     }
@@ -49,21 +55,15 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menuContext = CaptureContext.current()
         menuIsOpen = true
         feedback?.close()
-        let font = NSFont.menuFont(ofSize: 0)
-        let titleWidth = CaptureMode.allCases.map { ($0.title as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        let labels = CaptureMode.allCases.compactMap { shortcuts.menuLabel(for: $0) }
-        let keyWidth = labels.map { ($0 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
-        let style = NSMutableParagraphStyle()
-        style.tabStops = [NSTextTab(textAlignment: .right, location: ceil(titleWidth + keyWidth + 24))]
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
         for item in menu.items {
             guard let raw = item.representedObject as? String, let mode = CaptureMode(rawValue: raw) else { continue }
             item.isEnabled = !captureInProgress
-            if let label = shortcuts.menuLabel(for: mode) {
-                item.attributedTitle = NSAttributedString(string: mode.title + "\t" + label, attributes: [.font: font, .paragraphStyle: style])
-            } else {
-                item.attributedTitle = nil
-                item.title = mode.title
-            }
+            let shortcut = shortcuts.registeredShortcut(for: mode)
+            item.keyEquivalent = shortcut?.key.equivalent ?? ""
+            item.keyEquivalentModifierMask = shortcut?.modifierFlags ?? []
         }
     }
 

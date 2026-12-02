@@ -24,29 +24,45 @@ struct CaptureShortcut: Codable, Equatable {
         self.init(keyCode: event.keyCode, modifiers: mask)
     }
 
+    var modifierFlags: NSEvent.ModifierFlags {
+        var flags: NSEvent.ModifierFlags = []
+        if modifiers & UInt32(controlKey) != 0 { flags.insert(.control) }
+        if modifiers & UInt32(optionKey) != 0 { flags.insert(.option) }
+        if modifiers & UInt32(shiftKey) != 0 { flags.insert(.shift) }
+        if modifiers & UInt32(cmdKey) != 0 { flags.insert(.command) }
+        return flags
+    }
+
     var keycaps: [String] {
+        let flags = modifierFlags
         var keys: [String] = []
-        if modifiers & UInt32(controlKey) != 0 { keys.append("⌃") }
-        if modifiers & UInt32(optionKey) != 0 { keys.append("⌥") }
-        if modifiers & UInt32(shiftKey) != 0 { keys.append("⇧") }
-        if modifiers & UInt32(cmdKey) != 0 { keys.append("⌘") }
-        keys.append(keyLabel)
+        if flags.contains(.control) { keys.append("⌃") }
+        if flags.contains(.option) { keys.append("⌥") }
+        if flags.contains(.shift) { keys.append("⇧") }
+        if flags.contains(.command) { keys.append("⌘") }
+        keys.append(key.label)
         return keys
     }
 
-    private var keyLabel: String {
-        let special: [Int: String] = [
-            kVK_Return: "↩", kVK_Tab: "⇥", kVK_Space: "Space", kVK_Delete: "⌫",
-            kVK_Escape: "⎋", kVK_ForwardDelete: "⌦", kVK_Home: "↖", kVK_End: "↘",
-            kVK_PageUp: "⇞", kVK_PageDown: "⇟", kVK_LeftArrow: "←", kVK_RightArrow: "→",
-            kVK_UpArrow: "↑", kVK_DownArrow: "↓", kVK_ANSI_KeypadEnter: "⌤"
+    var key: (label: String, equivalent: String) {
+        let special: [Int: (String, NSEvent.SpecialKey)] = [
+            kVK_Return: ("↩", .carriageReturn), kVK_Tab: ("⇥", .tab), kVK_Delete: ("⌫", .backspace),
+            kVK_ForwardDelete: ("⌦", .delete), kVK_Home: ("↖", .home), kVK_End: ("↘", .end),
+            kVK_PageUp: ("⇞", .pageUp), kVK_PageDown: ("⇟", .pageDown),
+            kVK_LeftArrow: ("←", .leftArrow), kVK_RightArrow: ("→", .rightArrow),
+            kVK_UpArrow: ("↑", .upArrow), kVK_DownArrow: ("↓", .downArrow), kVK_ANSI_KeypadEnter: ("⌤", .enter)
         ]
-        if let label = special[Int(keyCode)] { return label }
+        if let (label, key) = special[Int(keyCode)] { return (label, String(key.unicodeScalar)) }
+        if Int(keyCode) == kVK_Space { return ("Space", " ") }
+        if Int(keyCode) == kVK_Escape { return ("⎋", "\u{1B}") }
         let functionKeys = [kVK_F1, kVK_F2, kVK_F3, kVK_F4, kVK_F5, kVK_F6, kVK_F7, kVK_F8, kVK_F9, kVK_F10,
                             kVK_F11, kVK_F12, kVK_F13, kVK_F14, kVK_F15, kVK_F16, kVK_F17, kVK_F18, kVK_F19, kVK_F20]
-        if let index = functionKeys.firstIndex(of: Int(keyCode)) { return "F\(index + 1)" }
+        if let index = functionKeys.firstIndex(of: Int(keyCode)) {
+            let scalar = Unicode.Scalar(NSEvent.SpecialKey.f1.unicodeScalar.value + UInt32(index))!
+            return ("F\(index + 1)", String(scalar))
+        }
 
-        let fallback = "Key \(keyCode)"
+        let fallback = ("Key \(keyCode)", "")
         guard let layout = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
               let property = TISGetInputSourceProperty(layout, kTISPropertyUnicodeKeyLayoutData) else { return fallback }
         let data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue()
@@ -58,8 +74,9 @@ struct CaptureShortcut: Codable, Equatable {
         let status = UCKeyTranslate(keyboard, keyCode, UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()),
                                     OptionBits(kUCKeyTranslateNoDeadKeysMask), &deadKey, buffer.count, &length, &buffer)
         guard status == noErr, length > 0 else { return fallback }
-        let label = String(decoding: buffer.prefix(length), as: UTF16.self).uppercased()
-        return label.rangeOfCharacter(from: .controlCharacters) == nil ? label : fallback
+        let character = String(decoding: buffer.prefix(length), as: UTF16.self)
+        guard character.rangeOfCharacter(from: .controlCharacters) == nil else { return fallback }
+        return (character.uppercased(), character.count == 1 ? character : "")
     }
 }
 
@@ -117,9 +134,9 @@ final class GlobalShortcuts: NSObject, ObservableObject {
 
     @objc private func layoutChanged() { objectWillChange.send() }
 
-    func menuLabel(for mode: CaptureMode) -> String? {
+    func registeredShortcut(for mode: CaptureMode) -> CaptureShortcut? {
         guard registrations[mode] != nil else { return nil }
-        return shortcuts[mode]?.keycaps.joined()
+        return shortcuts[mode]
     }
 
     func beginRecording(_ mode: CaptureMode) {
