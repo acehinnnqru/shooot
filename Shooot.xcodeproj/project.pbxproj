@@ -14,10 +14,15 @@
 		A10000000000000000000006 /* GlobalShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* GlobalShortcuts.swift */; };
 		A10000000000000000000007 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* AppPreferences.swift */; };
 		A10000000000000000000008 /* CaptureOutputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* CaptureOutputs.swift */; };
+		A1000000000000000000000A /* ScreenshotEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* ScreenshotEditor.swift */; };
+		A1000000000000000000000B /* ScreenshotEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* ScreenshotEdits.swift */; };
+		A1000000000000000000000C /* PinnedScreenshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* PinnedScreenshot.swift */; };
+		A1000000000000000000000D /* ScreenRecordingPermission.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* ScreenRecordingPermission.swift */; };
 		B00000000000000000000010 /* ShoootTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002 /* ShoootTests.swift */; };
 		B00000000000000000000011 /* ScreenCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* ScreenCapture.swift */; };
 		B00000000000000000000012 /* AreaSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* AreaSelection.swift */; };
 		B00000000000000000000013 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* AppPreferences.swift */; };
+		B00000000000000000000014 /* ScreenshotEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* ScreenshotEdits.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -30,6 +35,11 @@
 		A20000000000000000000007 /* AppPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPreferences.swift; sourceTree = "<group>"; };
 		A20000000000000000000008 /* CaptureOutputs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureOutputs.swift; sourceTree = "<group>"; };
 		A20000000000000000000009 /* Shooot.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Shooot.entitlements; sourceTree = "<group>"; };
+		A2000000000000000000000A /* ScreenshotEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotEditor.swift; sourceTree = "<group>"; };
+		A2000000000000000000000B /* ScreenshotEdits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotEdits.swift; sourceTree = "<group>"; };
+		A2000000000000000000000C /* PinnedScreenshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedScreenshot.swift; sourceTree = "<group>"; };
+		A2000000000000000000000D /* ScreenRecordingPermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRecordingPermission.swift; sourceTree = "<group>"; };
+		A2000000000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		B00000000000000000000001 /* ShoootTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ShoootTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B00000000000000000000002 /* ShoootTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoootTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -64,6 +74,11 @@
 				A20000000000000000000006 /* GlobalShortcuts.swift */,
 				A20000000000000000000007 /* AppPreferences.swift */,
 				A20000000000000000000008 /* CaptureOutputs.swift */,
+				A2000000000000000000000A /* ScreenshotEditor.swift */,
+				A2000000000000000000000B /* ScreenshotEdits.swift */,
+				A2000000000000000000000C /* PinnedScreenshot.swift */,
+				A2000000000000000000000D /* ScreenRecordingPermission.swift */,
+				A2000000000000000000000E /* Info.plist */,
 				A20000000000000000000009 /* Shooot.entitlements */,
 			);
 			path = Shooot;
@@ -166,6 +181,10 @@
 				A10000000000000000000006 /* GlobalShortcuts.swift in Sources */,
 				A10000000000000000000007 /* AppPreferences.swift in Sources */,
 				A10000000000000000000008 /* CaptureOutputs.swift in Sources */,
+				A1000000000000000000000A /* ScreenshotEditor.swift in Sources */,
+				A1000000000000000000000B /* ScreenshotEdits.swift in Sources */,
+				A1000000000000000000000C /* PinnedScreenshot.swift in Sources */,
+				A1000000000000000000000D /* ScreenRecordingPermission.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -177,6 +196,7 @@
 				B00000000000000000000011 /* ScreenCapture.swift in Sources */,
 				B00000000000000000000012 /* AreaSelection.swift in Sources */,
 				B00000000000000000000013 /* AppPreferences.swift in Sources */,
+				B00000000000000000000014 /* ScreenshotEdits.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -221,6 +241,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Shooot/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "Shooot Debug";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
@@ -244,6 +265,7 @@
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Shooot/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
 				MARKETING_VERSION = 0.1.0;

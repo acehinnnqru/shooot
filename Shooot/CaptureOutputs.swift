@@ -9,7 +9,7 @@ final class CaptureOutputs: NSObject, NSWindowDelegate {
     private var thumbnailTimer: Task<Void, Never>?
     private var deadline: TimeInterval?
     private var remaining: TimeInterval = 4
-    private var previews: Set<NSWindow> = []
+    private var resultWindows: Set<NSWindow> = []
 
     init(preferences: AppPreferences) {
         self.preferences = preferences
@@ -29,7 +29,7 @@ final class CaptureOutputs: NSObject, NSWindowDelegate {
         case .off: break
         case .thumbnail:
             if let screen { showThumbnail(image, on: screen, corner: preferences.corner) }
-        case .window: showPreview(image, on: screen)
+        case .window: showEditor(image, on: screen)
         }
 
         if shouldSave {
@@ -49,13 +49,13 @@ final class CaptureOutputs: NSObject, NSWindowDelegate {
                     alert.messageText = "Screenshot Could Not Be Saved"
                     alert.informativeText = error.localizedDescription
                     alert.addButton(withTitle: "Choose Folder and Retry…")
-                    alert.addButton(withTitle: "Keep in Preview")
+                    alert.addButton(withTitle: "Open in Editor")
                     NSApp.activate(ignoringOtherApps: true)
                     if alert.runModal() == .alertFirstButtonReturn, preferences.chooseFolder() {
                         bookmark = preferences.folderBookmark
                         continue
                     }
-                    showPreview(image, on: screen)
+                    showEditor(image, on: screen)
                     break
                 }
             }
@@ -64,15 +64,15 @@ final class CaptureOutputs: NSObject, NSWindowDelegate {
             let alert = NSAlert()
             alert.messageText = "Screenshot Could Not Be Copied"
             alert.informativeText = "Open the screenshot to try copying it again."
-            alert.addButton(withTitle: "Open Preview")
+            alert.addButton(withTitle: "Open Editor")
             alert.addButton(withTitle: "Dismiss")
             NSApp.activate(ignoringOtherApps: true)
-            if alert.runModal() == .alertFirstButtonReturn { showPreview(image, on: screen) }
+            if alert.runModal() == .alertFirstButtonReturn { showEditor(image, on: screen) }
         }
     }
 
     @discardableResult
-    fileprivate static func copy(_ image: CGImage) -> Bool {
+    private static func copy(_ image: CGImage) -> Bool {
         let board = NSPasteboard.general
         board.clearContents()
         return board.writeObjects([NSImage(cgImage: image, size: .zero)])
@@ -128,11 +128,11 @@ final class CaptureOutputs: NSObject, NSWindowDelegate {
         view.layer?.masksToBounds = true
         view.setAccessibilityElement(true)
         view.setAccessibilityRole(.button)
-        view.setAccessibilityLabel("Open screenshot preview")
+        view.setAccessibilityLabel("Open screenshot editor")
         view.open = { [weak self, weak panel] in
             guard let self, let panel, self.thumbnail === panel else { return }
             self.dismissThumbnail()
-            self.showPreview(image, on: screen)
+            self.showEditor(image, on: screen)
         }
         view.hover = { [weak self, weak panel] inside in
             guard let self, let panel, self.thumbnail === panel else { return }
@@ -170,53 +170,28 @@ final class CaptureOutputs: NSObject, NSWindowDelegate {
         panel?.close()
     }
 
-    private func showPreview(_ image: CGImage, on screen: NSScreen?) {
-        let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable]
-        let window = PreviewWindow(contentRect: .zero, styleMask: style, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.title = "Screenshot"
+    private func showEditor(_ image: CGImage, on screen: NSScreen?) {
+        let window = ScreenshotEditor(image: image, on: screen, copyEditsOnEscape: { [preferences] in
+            preferences.copyEditsOnEscape
+        }, copy: Self.copy, pin: { [weak self] image, screen in
+            self?.showPin(image, on: screen)
+        })
         window.delegate = self
-        window.image = image
-        let view = NSImageView()
-        view.image = NSImage(cgImage: image, size: .zero)
-        view.imageScaling = .scaleProportionallyUpOrDown
-        view.setAccessibilityLabel("Screenshot")
-        window.contentView = view
-        let available = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 640)
-        let width = CGFloat(image.width), height = CGFloat(image.height)
-        let scale = min(1 / (screen?.backingScaleFactor ?? 1), max(1, available.width - 48) / width,
-                        max(1, available.height - 48 - window.frame.height) / height)
-        window.setContentSize(NSSize(width: min(available.width, max(220, width * scale)),
-                                     height: min(available.height, max(100, height * scale))))
-        window.setFrameOrigin(NSPoint(x: available.midX - window.frame.width / 2,
-                                      y: available.midY - window.frame.height / 2))
-        previews.insert(window)
-        NSApp.activate(ignoringOtherApps: true)
+        resultWindows.insert(window)
+        NSApp.activate()
         window.makeKeyAndOrderFront(nil)
     }
 
+    private func showPin(_ image: CGImage, on screen: NSScreen?) {
+        let window = PinnedScreenshot(image: image, on: screen)
+        window.delegate = self
+        resultWindows.insert(window)
+        window.orderFrontRegardless()
+    }
+
     func windowWillClose(_ notification: Notification) {
-        if let window = notification.object as? NSWindow { previews.remove(window) }
+        if let window = notification.object as? NSWindow { resultWindows.remove(window) }
     }
-}
-
-private final class PreviewWindow: NSWindow {
-    var image: CGImage?
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let modifiers = event.modifierFlags.intersection([.command, .option, .shift, .control])
-        if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "c", let image {
-            if !CaptureOutputs.copy(image) { NSSound.beep() }
-            return true
-        }
-        if modifiers.isEmpty, event.keyCode == 53 {
-            close()
-            return true
-        }
-        return super.performKeyEquivalent(with: event)
-    }
-
-    override func cancelOperation(_ sender: Any?) { close() }
 }
 
 private final class ThumbnailView: NSView {

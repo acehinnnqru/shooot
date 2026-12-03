@@ -147,8 +147,8 @@ struct ContentView: View {
 
     @ViewBuilder private var outputControls: some View {
         VStack(spacing: 8) {
-            controlRow("Copy to Clipboard") {
-                Toggle("Copy to Clipboard", isOn: Binding(get: { preferences.copyToClipboard }, set: preferences.setCopy))
+            controlRow("Copy Screenshot on Capture") {
+                Toggle("Copy Screenshot on Capture", isOn: Binding(get: { preferences.copyToClipboard }, set: preferences.setCopy))
                     .labelsHidden().toggleStyle(.switch)
             }
             controlRow("Preview") {
@@ -164,6 +164,12 @@ struct ContentView: View {
                     }
                     .labelsHidden().pickerStyle(.menu).buttonStyle(.borderless).fixedSize()
                 }
+            }
+            controlRow("Copy Edits on Esc") {
+                Toggle("Copy Edits on Esc", isOn: Binding(get: { preferences.copyEditsOnEscape },
+                                                         set: preferences.setCopyEditsOnEscape))
+                    .labelsHidden().toggleStyle(.switch)
+                    .help("Press Esc in the screenshot editor to copy your edits and close the window.")
             }
             controlRow("Save to Folder") {
                 Toggle("Save to Folder", isOn: Binding(get: { preferences.saveToFolder }, set: preferences.setSave))

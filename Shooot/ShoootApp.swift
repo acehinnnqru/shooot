@@ -9,6 +9,7 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private lazy var shortcuts = GlobalShortcuts { [weak self] mode in self?.handleShortcut(mode) }
     private lazy var settings = SettingsPanelController(preferences: preferences, shortcuts: shortcuts)
     private lazy var outputs = CaptureOutputs(preferences: preferences)
+    private lazy var screenRecordingPermission = ScreenRecordingPermissionController(displayName: displayName)
     private var statusItem: NSStatusItem!
     private var menuContext: CaptureContext?
     private var menuIsOpen = false
@@ -96,24 +97,19 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !captureInProgress else { return }
         captureInProgress = true
         feedback?.close()
+        screenRecordingPermission.dismiss()
         Task {
             defer { captureInProgress = false }
             do {
                 guard let result = try await ScreenCapture.capture(mode, context: context) else { return }
                 await outputs.deliver(result)
-            } catch let error as SCStreamError where error.code == .userDeclined {
-                let alert = NSAlert()
-                alert.messageText = "Screen Recording Access Needed"
-                alert.informativeText = "Allow \(displayName) in System Settings → Privacy & Security → Screen & System Audio Recording. Then quit and reopen \(displayName) and try again."
-                alert.addButton(withTitle: "Open System Settings")
-                alert.addButton(withTitle: "Cancel")
-                NSApp.activate()
-                if alert.runModal() == .alertFirstButtonReturn,
-                   let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-                    NSWorkspace.shared.open(url)
-                }
             } catch {
-                showFeedback(error.localizedDescription)
+                if (error as? SCStreamError)?.code == .userDeclined || !CGPreflightScreenCaptureAccess() {
+                    let screen = NSScreen.screens.first { CaptureContext.displayID(for: $0) == context.displayID }
+                    screenRecordingPermission.show(on: screen)
+                } else {
+                    showFeedback(error.localizedDescription)
+                }
             }
         }
     }

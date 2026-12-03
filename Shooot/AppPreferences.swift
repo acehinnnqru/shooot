@@ -25,6 +25,7 @@ enum PreviewCorner: String, CaseIterable, Identifiable {
 @MainActor
 final class AppPreferences: ObservableObject {
     @Published private(set) var copyToClipboard: Bool
+    @Published private(set) var copyEditsOnEscape: Bool
     @Published private(set) var preview: PreviewMode
     @Published private(set) var corner: PreviewCorner
     @Published private(set) var saveToFolder: Bool
@@ -36,11 +37,12 @@ final class AppPreferences: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["copyToClipboard": true, "saveToFolder": false])
+        defaults.register(defaults: ["copyToClipboard": true, "copyEditsOnEscape": true, "saveToFolder": false])
         let mode = PreviewMode(rawValue: defaults.string(forKey: "preview") ?? "") ?? .thumbnail
         let bookmark = defaults.data(forKey: "folderBookmark")
         let save = defaults.bool(forKey: "saveToFolder") && bookmark != nil
         copyToClipboard = defaults.bool(forKey: "copyToClipboard") || (mode == .off && !save)
+        copyEditsOnEscape = defaults.bool(forKey: "copyEditsOnEscape")
         preview = mode
         corner = PreviewCorner(rawValue: defaults.string(forKey: "previewCorner") ?? "") ?? .bottomRight
         saveToFolder = save
@@ -52,6 +54,11 @@ final class AppPreferences: ObservableObject {
         guard acceptDestinations(copy: enabled, preview: preview, save: saveToFolder) else { return }
         copyToClipboard = enabled
         defaults.set(enabled, forKey: "copyToClipboard")
+    }
+
+    func setCopyEditsOnEscape(_ enabled: Bool) {
+        copyEditsOnEscape = enabled
+        defaults.set(enabled, forKey: "copyEditsOnEscape")
     }
 
     func setPreview(_ mode: PreviewMode) {

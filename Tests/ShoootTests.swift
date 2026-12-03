@@ -49,12 +49,39 @@ final class ShoootTests: XCTestCase {
     }
 
     @MainActor
+    func testCropAndAnnotationsExportAtOriginalPixelResolution() throws {
+        let blue: [UInt8] = [0, 0, 255, 255]
+        let clear: [UInt8] = [0, 0, 0, 0]
+        let red: [UInt8] = [255, 0, 0, 255]
+        let original = try image(width: 8, rowColors: [blue, blue, clear, clear, clear, clear])
+        let edits = ScreenshotEdits(image: original)
+        edits.add(.pen(points: [CGPoint(x: 4, y: 3), CGPoint(x: 4, y: 5)],
+                       color: NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1), width: 2))
+        XCTAssertTrue(edits.applyCrop(CGRect(x: 2, y: 1, width: 5, height: 5)))
+        let cropped = try XCTUnwrap(edits.render())
+        XCTAssertEqual(cropped.width, 5)
+        XCTAssertEqual(cropped.height, 5)
+        XCTAssertEqual(try pixel(cropped, x: 0, y: 0), blue)
+        XCTAssertEqual(try pixel(cropped, x: 1, y: 2), red)
+        XCTAssertEqual(try pixel(cropped, x: 4, y: 3), clear)
+
+        edits.undo()
+        edits.undo()
+        XCTAssertFalse(edits.isDirty)
+        XCTAssertEqual(try XCTUnwrap(edits.render()).width, 8)
+        edits.redo()
+        edits.redo()
+        XCTAssertEqual(try pixel(XCTUnwrap(edits.render()), x: 1, y: 2), red)
+    }
+
+    @MainActor
     func testDestinationsAndFolderPersistIndependently() throws {
         let domain = "ShoootTests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
         defer { defaults.removePersistentDomain(forName: domain) }
         let preferences = AppPreferences(defaults: defaults)
         XCTAssertTrue(preferences.copyToClipboard)
+        XCTAssertTrue(preferences.copyEditsOnEscape)
         XCTAssertEqual(preferences.preview, .thumbnail)
         XCTAssertEqual(preferences.corner, .bottomRight)
         XCTAssertFalse(preferences.saveToFolder)
@@ -78,8 +105,11 @@ final class ShoootTests: XCTestCase {
         preferences.setPreview(.window)
         preferences.setCorner(.topLeft)
         preferences.setSave(false)
+        XCTAssertTrue(preferences.copyEditsOnEscape)
+        preferences.setCopyEditsOnEscape(false)
         let restored = AppPreferences(defaults: defaults)
         XCTAssertFalse(restored.copyToClipboard)
+        XCTAssertFalse(restored.copyEditsOnEscape)
         XCTAssertEqual(restored.preview, .window)
         XCTAssertEqual(restored.corner, .topLeft)
         XCTAssertFalse(restored.saveToFolder)
@@ -87,6 +117,8 @@ final class ShoootTests: XCTestCase {
         XCTAssertEqual(restored.folderName, "Screenshots")
         restored.setSave(true)
         XCTAssertTrue(AppPreferences(defaults: defaults).saveToFolder)
+        restored.setCopy(true)
+        XCTAssertFalse(AppPreferences(defaults: defaults).copyEditsOnEscape)
     }
 
     private func image(width: Int, rowColors: [[UInt8]]) throws -> CGImage {
