@@ -18,11 +18,15 @@
 		A1000000000000000000000B /* ScreenshotEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* ScreenshotEdits.swift */; };
 		A1000000000000000000000C /* PinnedScreenshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* PinnedScreenshot.swift */; };
 		A1000000000000000000000D /* ScreenRecordingPermission.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000D /* ScreenRecordingPermission.swift */; };
+		A1000000000000000000000F /* RectangleDetection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000F /* RectangleDetection.swift */; };
+		A10000000000000000000010 /* ScreenEdgeDetection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* ScreenEdgeDetection.swift */; };
 		B00000000000000000000010 /* ShoootTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002 /* ShoootTests.swift */; };
 		B00000000000000000000011 /* ScreenCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* ScreenCapture.swift */; };
 		B00000000000000000000012 /* AreaSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* AreaSelection.swift */; };
 		B00000000000000000000013 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* AppPreferences.swift */; };
 		B00000000000000000000014 /* ScreenshotEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* ScreenshotEdits.swift */; };
+		B00000000000000000000015 /* ScreenEdgeDetection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* ScreenEdgeDetection.swift */; };
+		B00000000000000000000016 /* RectangleDetection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000F /* RectangleDetection.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -40,6 +44,8 @@
 		A2000000000000000000000C /* PinnedScreenshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinnedScreenshot.swift; sourceTree = "<group>"; };
 		A2000000000000000000000D /* ScreenRecordingPermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenRecordingPermission.swift; sourceTree = "<group>"; };
 		A2000000000000000000000E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		A2000000000000000000000F /* RectangleDetection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RectangleDetection.swift; sourceTree = "<group>"; };
+		A20000000000000000000010 /* ScreenEdgeDetection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenEdgeDetection.swift; sourceTree = "<group>"; };
 		B00000000000000000000001 /* ShoootTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ShoootTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B00000000000000000000002 /* ShoootTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoootTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -79,6 +85,8 @@
 				A2000000000000000000000C /* PinnedScreenshot.swift */,
 				A2000000000000000000000D /* ScreenRecordingPermission.swift */,
 				A2000000000000000000000E /* Info.plist */,
+				A2000000000000000000000F /* RectangleDetection.swift */,
+				A20000000000000000000010 /* ScreenEdgeDetection.swift */,
 				A20000000000000000000009 /* Shooot.entitlements */,
 			);
 			path = Shooot;
@@ -185,6 +193,8 @@
 				A1000000000000000000000B /* ScreenshotEdits.swift in Sources */,
 				A1000000000000000000000C /* PinnedScreenshot.swift in Sources */,
 				A1000000000000000000000D /* ScreenRecordingPermission.swift in Sources */,
+				A1000000000000000000000F /* RectangleDetection.swift in Sources */,
+				A10000000000000000000010 /* ScreenEdgeDetection.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -197,6 +207,8 @@
 				B00000000000000000000012 /* AreaSelection.swift in Sources */,
 				B00000000000000000000013 /* AppPreferences.swift in Sources */,
 				B00000000000000000000014 /* ScreenshotEdits.swift in Sources */,
+				B00000000000000000000015 /* ScreenEdgeDetection.swift in Sources */,
+				B00000000000000000000016 /* RectangleDetection.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
