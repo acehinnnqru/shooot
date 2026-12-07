@@ -8,6 +8,10 @@ Open `Shooot.xcodeproj` in Xcode, select the **Shooot** scheme and **My Mac**, t
 
 Click the viewfinder in the menu bar to capture an area, the display under the pointer, all displays, or the focused window. All-display captures preserve the desktop arrangement in one image. The focused-window command captures the active app’s front document or modal dialog.
 
+Choose **Smart Capture…** to freeze the display while picking a target. Move near a window border or a detected rectangle to see its edge light up, then click to capture it. Click the display icon in the lower-right corner to capture that display, drag to select an area, or press **Esc** to cancel. Region and display captures use the frozen frame.
+
+In Smart Capture, press near one corner and drag to the opposite corner to snap all four edges. Hover guides disappear when you press and lock the starting point. As you drag, guides appear along the moving edges when they snap. Hold **Option** while dragging to place the selection freely, or hold it as you press to set a free starting point.
+
 On first capture, follow macOS’s screen recording prompt. When access is missing, Shooot opens **System Settings → Privacy & Security → Screen & System Audio Recording** and shows a draggable app icon. Drop the icon in the list or add the app with **+**, then turn on access and reopen Shooot if prompted. Xcode runs **Shooot Debug** (`com.acehinnnqru.Shooot.Debug`). The release build is **Shooot** (`com.acehinnnqru.Shooot`). Each has its own permission and preferences.
 
 ## Settings

@@ -2,12 +2,13 @@ import AppKit
 import ScreenCaptureKit
 
 enum CaptureMode: String, CaseIterable, Identifiable {
-    case area, display, allDisplays, focusedWindow
+    case smart, area, display, allDisplays, focusedWindow
 
     var id: Self { self }
 
     var title: String {
         switch self {
+        case .smart: return "Smart Capture…"
         case .area: return "Capture Area…"
         case .display: return "Capture This Display"
         case .allDisplays: return "Capture All Displays"
@@ -17,6 +18,7 @@ enum CaptureMode: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
+        case .smart: return "Pick a window, rectangle, or display, or drag an area."
         case .area: return "Drag to select."
         case .display: return "The display under the pointer."
         case .allDisplays: return "Combine the displays into one image."
@@ -26,6 +28,7 @@ enum CaptureMode: String, CaseIterable, Identifiable {
 
     var symbol: String {
         switch self {
+        case .smart: return "sparkle.magnifyingglass"
         case .area: return "viewfinder"
         case .display: return "display"
         case .allDisplays: return "display.2"
@@ -68,7 +71,7 @@ struct CaptureContext {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 
-    private static func orderedWindows() -> [[String: Any]] {
+    fileprivate static func orderedWindows() -> [[String: Any]] {
         CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
     }
@@ -83,28 +86,50 @@ struct CaptureResult {
 enum ScreenCapture {
     static func capture(_ mode: CaptureMode, context: CaptureContext) async throws -> CaptureResult? {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-        let ownApps = content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+        let ownApps = ownApplications(in: content)
         let displays = content.displays.filter { CGDisplayMirrorsDisplay($0.displayID) == kCGNullDirectDisplay }
         let targetID = CGDisplayMirrorsDisplay(context.displayID)
         let pointerDisplay = targetID == kCGNullDirectDisplay ? context.displayID : targetID
 
         switch mode {
         case .area:
-            guard let selection = await AreaSelection.select() else { return nil }
-            guard let display = displays.first(where: { $0.displayID == selection.displayID }) else {
-                throw CaptureError.displayUnavailable
+            guard case let .region(id, rect)? = await AreaSelection.select() else { return nil }
+            return try await captureRegion(rect, on: id, from: displays, excluding: ownApps)
+        case .smart:
+            let highestPickableLayer = Int(CGWindowLevelForKey(.modalPanelWindow))
+            let candidates = content.windows.filter { window in
+                guard let owner = window.owningApplication else { return false }
+                return window.isOnScreen && (0...highestPickableLayer).contains(window.windowLayer)
+                    && !window.frame.isEmpty && owner.processID != ProcessInfo.processInfo.processIdentifier
             }
-            let image = try await captureDisplay(display, excluding: ownApps)
-            let scaleX = CGFloat(image.width) / display.frame.width
-            let scaleY = CGFloat(image.height) / display.frame.height
-            let pixels = selection.rect.applying(CGAffineTransform(scaleX: scaleX, y: scaleY)).integral
-            guard let crop = image.cropping(to: pixels) else { throw CaptureError.emptySelection }
-            return CaptureResult(image: crop, displayID: selection.displayID)
+            let byID = Dictionary(uniqueKeysWithValues: candidates.map { ($0.windowID, $0) })
+            let ordered = CaptureContext.orderedWindows().compactMap { info -> SCWindow? in
+                if (info[kCGWindowAlpha as String] as? Double ?? 1) <= 0 { return nil }
+                return (info[kCGWindowNumber as String] as? CGWindowID).flatMap { byID[$0] }
+            }
+            let snapshots = try await captureSnapshots(displays, excluding: ownApps)
+            let analysisProvider: AreaSelection.AnalysisProvider = { id in
+                guard let snapshot = snapshots[id], let display = displays.first(where: { $0.displayID == id }) else {
+                    return DisplayAnalysis()
+                }
+                return await analyzeDisplay(snapshot, displaySize: display.frame.size)
+            }
+            guard let target = await AreaSelection.select(windows: ordered, snapshots: snapshots,
+                                                         analysisProvider: analysisProvider) else {
+                return nil
+            }
+            switch target {
+            case let .region(id, rect):
+                return try await captureRegion(rect, on: id, from: displays, excluding: ownApps, snapshot: snapshots[id])
+            case let .window(id, displayID):
+                guard let window = byID[id] else { throw CaptureError.windowUnavailable }
+                return try await captureWindow(window, on: displayID)
+            case let .display(id):
+                if let snapshot = snapshots[id] { return CaptureResult(image: snapshot, displayID: id) }
+                return try await captureSingleDisplay(id, from: displays, excluding: ownApps)
+            }
         case .display:
-            guard let display = displays.first(where: { $0.displayID == pointerDisplay }) else {
-                throw CaptureError.displayUnavailable
-            }
-            return try await CaptureResult(image: captureDisplay(display, excluding: ownApps), displayID: pointerDisplay)
+            return try await captureSingleDisplay(pointerDisplay, from: displays, excluding: ownApps)
         case .allDisplays:
             let image = try await captureDesktop(displays, excluding: ownApps)
             return CaptureResult(image: image, displayID: pointerDisplay)
@@ -119,6 +144,38 @@ enum ScreenCapture {
         }
     }
 
+    private static func ownApplications(in content: SCShareableContent) -> [SCRunningApplication] {
+        content.applications.filter { $0.processID == ProcessInfo.processInfo.processIdentifier }
+    }
+
+    private static func captureSnapshots(_ displays: [SCDisplay], excluding apps: [SCRunningApplication]) async throws
+        -> [CGDirectDisplayID: CGImage] {
+        guard !displays.isEmpty else { throw CaptureError.displayUnavailable }
+        return try await withThrowingTaskGroup(of: (CGDirectDisplayID, CGImage).self) { group in
+            for display in displays {
+                group.addTask { @MainActor in
+                    try await (display.displayID, captureDisplay(display, excluding: apps))
+                }
+            }
+            var snapshots: [CGDirectDisplayID: CGImage] = [:]
+            for try await (id, snapshot) in group { snapshots[id] = snapshot }
+            return snapshots
+        }
+    }
+
+    private static func analyzeDisplay(_ image: CGImage, displaySize: CGSize) async -> DisplayAnalysis {
+        let detection = Task.detached(priority: .userInitiated) {
+            let edges = ScreenEdgeDetection.edges(in: image, displaySize: displaySize)
+            let rectangles = RectangleDetection.rectangles(in: image, displaySize: displaySize, edges: edges)
+            return DisplayAnalysis(rectangles: rectangles, edges: edges + rectangles.flatMap(SmartCaptureGeometry.borders))
+        }
+        return await withTaskCancellationHandler {
+            await detection.value
+        } onCancel: {
+            detection.cancel()
+        }
+    }
+
     private static func overlap(_ lhs: CGRect, _ rhs: CGRect) -> CGFloat {
         let intersection = lhs.intersection(rhs)
         return intersection.isNull ? 0 : intersection.width * intersection.height
@@ -127,6 +184,28 @@ enum ScreenCapture {
     private static func captureDisplay(_ display: SCDisplay, excluding apps: [SCRunningApplication]) async throws -> CGImage {
         let filter = SCContentFilter(display: display, excludingApplications: apps, exceptingWindows: [])
         return try await captureImage(filter)
+    }
+
+    private static func captureRegion(_ rect: CGRect, on id: CGDirectDisplayID, from displays: [SCDisplay],
+                                      excluding apps: [SCRunningApplication], snapshot: CGImage? = nil) async throws -> CaptureResult {
+        guard let display = displays.first(where: { $0.displayID == id }) else { throw CaptureError.displayUnavailable }
+        let image: CGImage
+        if let snapshot {
+            image = snapshot
+        } else {
+            image = try await captureDisplay(display, excluding: apps)
+        }
+        let scaleX = CGFloat(image.width) / display.frame.width
+        let scaleY = CGFloat(image.height) / display.frame.height
+        let pixels = rect.applying(CGAffineTransform(scaleX: scaleX, y: scaleY)).integral
+        guard let crop = image.cropping(to: pixels) else { throw CaptureError.emptySelection }
+        return CaptureResult(image: crop, displayID: id)
+    }
+
+    private static func captureSingleDisplay(_ id: CGDirectDisplayID, from displays: [SCDisplay],
+                                             excluding apps: [SCRunningApplication]) async throws -> CaptureResult {
+        guard let display = displays.first(where: { $0.displayID == id }) else { throw CaptureError.displayUnavailable }
+        return try await CaptureResult(image: captureDisplay(display, excluding: apps), displayID: id)
     }
 
     private static func captureWindow(_ window: SCWindow, on displayID: CGDirectDisplayID) async throws -> CaptureResult {
