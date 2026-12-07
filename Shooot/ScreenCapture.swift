@@ -175,8 +175,8 @@ enum ScreenCapture {
 
     private static func analyzeDisplay(_ image: CGImage, displaySize: CGSize) async -> DisplayAnalysis {
         let detection = Task.detached(priority: .userInitiated) {
-            let rectangles = RectangleDetection.rectangles(in: image, displaySize: displaySize)
             let edges = ScreenEdgeDetection.edges(in: image, displaySize: displaySize)
+            let rectangles = RectangleDetection.rectangles(in: image, displaySize: displaySize, edges: edges)
             return DisplayAnalysis(rectangles: rectangles, edges: edges + rectangles.flatMap(SmartCaptureGeometry.borders))
         }
         return await withTaskCancellationHandler {

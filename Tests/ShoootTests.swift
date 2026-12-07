@@ -130,6 +130,60 @@ final class ShoootTests: XCTestCase {
         XCTAssertEqual(vertical.span.lowerBound, 80, accuracy: 1)
     }
 
+    func testScreenEdgeDetectionPreservesShortGapsAtScanBlockBoundaries() throws {
+        let context = try XCTUnwrap(CGContext(data: nil, width: 160, height: 96, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 160, height: 96))
+        context.setFillColor(gray: 0.4, alpha: 1)
+        context.fill(CGRect(x: 10, y: 63, width: 54, height: 1))
+        context.fill(CGRect(x: 65, y: 63, width: 65, height: 1))
+        context.fill(CGRect(x: 10, y: 31, width: 54, height: 1))
+        context.fill(CGRect(x: 66, y: 31, width: 64, height: 1))
+
+        let image = try XCTUnwrap(context.makeImage())
+        let horizontal = ScreenEdgeDetection.edges(in: image, displaySize: CGSize(width: 160, height: 96))
+            .filter { $0.axis == .horizontal }
+
+        XCTAssertEqual(horizontal.filter { (32...33).contains($0.position) }.map(\.span), [10...130])
+        XCTAssertEqual(horizontal.filter { (64...65).contains($0.position) }.map(\.span)
+            .sorted { $0.lowerBound < $1.lowerBound }, [10...64, 66...130])
+    }
+
+    func testRectangleDetectionRecoversTheRightEdgeOfARoundedCard() throws {
+        let displaySize = CGSize(width: 600, height: 400)
+        let card = CGRect(x: 100, y: 100, width: 454, height: 250)
+        let context = try XCTUnwrap(CGContext(data: nil, width: 1200, height: 800, bitsPerComponent: 8,
+                                             bytesPerRow: 0, space: CGColorSpaceCreateDeviceGray(),
+                                             bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.translateBy(x: 0, y: 800)
+        context.scaleBy(x: 2, y: -2)
+        context.setFillColor(gray: 0.96, alpha: 1)
+        context.fill(CGRect(origin: .zero, size: displaySize))
+        context.setShadow(offset: CGSize(width: 0, height: -2), blur: 8, color: CGColor(gray: 0, alpha: 0.12))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.addPath(CGPath(roundedRect: card, cornerWidth: 12, cornerHeight: 12, transform: nil))
+        context.fillPath()
+
+        let image = try XCTUnwrap(context.makeImage())
+        let edges = ScreenEdgeDetection.edges(in: image, displaySize: displaySize)
+        let underfit = CGRect(x: card.minX, y: card.minY, width: card.width - 8, height: card.height)
+        let refined = RectangleDetection.refine(underfit, using: edges)
+
+        XCTAssertEqual(refined.minX, card.minX, accuracy: 1)
+        XCTAssertEqual(refined.minY, card.minY, accuracy: 1)
+        XCTAssertEqual(refined.maxX, card.maxX, accuracy: 1)
+        XCTAssertEqual(refined.maxY, card.maxY, accuracy: 1)
+    }
+
+    func testRectangleDetectionKeepsTheProposalWithoutASupportedEdge() {
+        let proposal = CGRect(x: 100, y: 100, width: 446, height: 250)
+        let edges = [ScreenEdge(axis: .vertical, position: 547, span: 180...240),
+                     ScreenEdge(axis: .vertical, position: 575, span: 100...350)]
+
+        XCTAssertEqual(RectangleDetection.refine(proposal, using: edges), proposal)
+    }
+
     func testFocusSnapshotUsesTheActiveAppsFrontDocumentOrModalDialog() {
         let activePID: pid_t = 424_240
         func window(_ id: CGWindowID, pid: pid_t, layer: CGWindowLevel = 0) -> [String: Any] {

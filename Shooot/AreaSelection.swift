@@ -15,7 +15,7 @@ struct CaptureEdges: OptionSet {
     static let bottom = Self(rawValue: 1 << 3)
 }
 
-struct CaptureGuides {
+struct CaptureGuides: Equatable {
     var vertical: CGFloat?
     var horizontal: CGFloat?
 
@@ -124,18 +124,19 @@ enum SmartCaptureGeometry {
         let nearbySpan = (span.lowerBound - padding)...(span.upperBound + padding)
         var nearest: CGFloat?
         var nearestDistance = approach
-        for edge in edges where edge.axis == axis && limits.contains(edge.position) && edge.span.overlaps(nearbySpan) {
+        for edge in edges where edge.axis == axis {
             let position = edge.position
+            let distance = abs(position - coordinate)
+            let keepsPrevious = distance <= release && position == previous
+            guard (keepsPrevious || distance <= nearestDistance),
+                  limits.contains(position), edge.span.overlaps(nearbySpan) else { continue }
             if let anchor {
                 let size = coordinate > anchor ? position - anchor : anchor - position
                 guard size >= 1 else { continue }
             }
-            let distance = abs(position - coordinate)
-            if position == previous, distance <= release { return position }
-            if distance <= nearestDistance {
-                nearest = position
-                nearestDistance = distance
-            }
+            if keepsPrevious { return position }
+            nearest = position
+            nearestDistance = distance
         }
         return nearest
     }
@@ -169,7 +170,7 @@ final class AreaSelection: NSObject {
     private let analysisProvider: AnalysisProvider?
     private var analyses: [CGDirectDisplayID: DisplayAnalysis] = [:]
     private var analysisTasks: [CGDirectDisplayID: Task<Void, Never>] = [:]
-    private var windowBorders: [CGDirectDisplayID: [ScreenEdge]] = [:]
+    private var snapEdgesByDisplay: [CGDirectDisplayID: [ScreenEdge]] = [:]
     private var panels: [SelectionPanel] = []
     private var completion: CheckedContinuation<SelectionTarget?, Never>?
     fileprivate private(set) var pickingWindow = false
@@ -274,15 +275,16 @@ final class AreaSelection: NSObject {
             return
         }
         let local = canvas.convert(panel.convertPoint(fromScreen: pointer), from: nil)
-        let origin = CGDisplayBounds(canvas.displayID).origin
+        let origin = canvas.displayOrigin
         let point = CGPoint(x: origin.x + local.x, y: origin.y + local.y)
         if isSmart {
             analyzeDisplay(canvas.displayID)
             let target = smartTarget(at: local, desktopPoint: point, origin: origin, on: canvas)
             guard target != smartHighlight || pointerDisplay != canvas.displayID else { return }
+            let cursorChanged = (smartHighlight == nil) != (target == nil) || pointerDisplay != canvas.displayID
             smartHighlight = target
             pointerDisplay = canvas.displayID
-            redraw()
+            redraw(updatingCursors: cursorChanged)
             return
         }
         let candidate = pickingWindow ? windows.first { $0.frame.contains(point) } : nil
@@ -316,6 +318,10 @@ final class AreaSelection: NSObject {
         analysisTasks[id] = Task { [weak self] in
             let analysis = await analysisProvider(id)
             guard !Task.isCancelled, let self else { return }
+            // The cache contains only window borders until analysis finishes.
+            if let borders = self.snapEdgesByDisplay[id] {
+                self.snapEdgesByDisplay[id] = analysis.edges + borders
+            }
             self.analyses[id] = analysis
             self.analysisTasks[id] = nil
             if self.dragDisplay == id {
@@ -326,13 +332,15 @@ final class AreaSelection: NSObject {
         }
     }
 
-    fileprivate func snapEdges(on displayID: CGDirectDisplayID, in bounds: CGRect) -> [ScreenEdge] {
-        if windowBorders[displayID] == nil {
-            let origin = CGDisplayBounds(displayID).origin
-            let frames = windows.map { $0.frame.offsetBy(dx: -origin.x, dy: -origin.y) }
-            windowBorders[displayID] = SmartCaptureGeometry.visibleWindowBorders(frames, in: bounds)
-        }
-        return (analyses[displayID]?.edges ?? []) + (windowBorders[displayID] ?? [])
+    fileprivate func snapEdges(on canvas: SelectionCanvas) -> [ScreenEdge] {
+        let id = canvas.displayID
+        if let cached = snapEdgesByDisplay[id] { return cached }
+        let origin = canvas.displayOrigin
+        let frames = windows.map { $0.frame.offsetBy(dx: -origin.x, dy: -origin.y) }
+        let borders = SmartCaptureGeometry.visibleWindowBorders(frames, in: canvas.bounds)
+        let edges = (analyses[id]?.edges ?? []) + borders
+        snapEdgesByDisplay[id] = edges
+        return edges
     }
 
     fileprivate func refreshActiveDrag(bypassingSnap bypass: Bool? = nil) {
@@ -359,10 +367,10 @@ final class AreaSelection: NSObject {
         redraw()
     }
 
-    private func redraw() {
+    private func redraw(updatingCursors: Bool = true) {
         for panel in panels {
             guard let view = panel.canvas else { continue }
-            panel.invalidateCursorRects(for: view)
+            if updatingCursors { panel.invalidateCursorRects(for: view) }
             view.needsDisplay = true
         }
     }
@@ -377,6 +385,7 @@ private final class SelectionPanel: NSPanel {
 private final class SelectionCanvas: NSView {
     private weak var area: AreaSelection?
     let displayID: CGDirectDisplayID
+    let displayOrigin: CGPoint
     private var start: CGPoint?
     private var selection: CGRect?
     private var pressedTarget: SelectionTarget?
@@ -388,6 +397,7 @@ private final class SelectionCanvas: NSView {
     init(area: AreaSelection, displayID: CGDirectDisplayID, frame: CGRect) {
         self.area = area
         self.displayID = displayID
+        displayOrigin = CGDisplayBounds(displayID).origin
         super.init(frame: frame)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseMoved,
                                                                 .mouseEnteredAndExited], owner: self, userInfo: nil))
@@ -433,7 +443,7 @@ private final class SelectionCanvas: NSView {
         pressedTarget = area.smartHighlight?.target
         if area.isSmart {
             startGuides = event.modifierFlags.contains(.option) ? CaptureGuides()
-                : SmartCaptureGeometry.anchorGuides(at: point, in: bounds, edges: area.snapEdges(on: displayID, in: bounds))
+                : SmartCaptureGeometry.anchorGuides(at: point, in: bounds, edges: area.snapEdges(on: self))
             needsDisplay = true
         } else {
             area.beginDrag(on: displayID)
@@ -455,20 +465,27 @@ private final class SelectionCanvas: NSView {
     fileprivate func refreshDrag(bypassingSnap bypass: Bool? = nil) {
         guard let area, let start, let location = dragLocation else { return }
         if let bypass { bypassesSnap = bypass }
+        let previousGuides = dragGuides
         let anchor: CGPoint
         if area.isSmart, !bypassesSnap {
             anchor = startGuides.aligning(start)
             dragGuides = SmartCaptureGeometry.snapGuides(from: anchor, to: location, in: bounds,
-                                                         edges: area.snapEdges(on: displayID, in: bounds),
+                                                         edges: area.snapEdges(on: self),
                                                          keeping: dragGuides)
         } else {
             anchor = start
             dragGuides = CaptureGuides()
         }
         let point = dragGuides.aligning(location)
-        selection = CGRect(x: min(anchor.x, point.x), y: min(anchor.y, point.y),
-                           width: abs(point.x - anchor.x), height: abs(point.y - anchor.y))
-        needsDisplay = true
+        let nextSelection = CGRect(x: min(anchor.x, point.x), y: min(anchor.y, point.y),
+                                   width: abs(point.x - anchor.x), height: abs(point.y - anchor.y))
+        if area.isSmart, let previousSelection = selection, previousGuides == dragGuides {
+            guard previousSelection != nextSelection else { return }
+            setNeedsDisplay(previousSelection.union(nextSelection).insetBy(dx: -2, dy: -2))
+        } else {
+            needsDisplay = true
+        }
+        selection = nextSelection
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -510,8 +527,7 @@ private final class SelectionCanvas: NSView {
 
         let outline: CGRect?
         if let window = area.highlighted, area.pickingWindow {
-            let origin = CGDisplayBounds(displayID).origin
-            outline = window.frame.offsetBy(dx: -origin.x, dy: -origin.y).intersection(bounds)
+            outline = window.frame.offsetBy(dx: -displayOrigin.x, dy: -displayOrigin.y).intersection(bounds)
         } else {
             outline = selection
         }
@@ -539,8 +555,7 @@ private final class SelectionCanvas: NSView {
 
     private func drawSmartOverlay(for area: AreaSelection) {
         let target = area.dragDisplay == nil ? area.smartHighlight : nil
-        let origin = CGDisplayBounds(displayID).origin
-        let outline = target?.frame.offsetBy(dx: -origin.x, dy: -origin.y) ?? selection
+        let outline = target?.frame.offsetBy(dx: -displayOrigin.x, dy: -displayOrigin.y) ?? selection
         dimOutside(outline, opacity: outline == nil ? 0.07 : 0.14)
 
         if let outline, outline.intersects(bounds) {
