@@ -1,36 +1,27 @@
 import AppKit
-import ScreenCaptureKit
 
-enum SelectionTarget {
-    case region(CGDirectDisplayID, CGRect)
-    case window(CGWindowID, CGDirectDisplayID)
+struct SelectedArea {
+    let displayID: CGDirectDisplayID
+    let rect: CGRect
 }
 
 @MainActor
 final class AreaSelection: NSObject {
-    private let windows: [SCWindow]
     private var panels: [SelectionPanel] = []
-    private var completion: CheckedContinuation<SelectionTarget?, Never>?
-    fileprivate private(set) var pickingWindow = false
-    fileprivate private(set) var highlighted: SCWindow?
+    private var completion: CheckedContinuation<SelectedArea?, Never>?
     fileprivate private(set) var pointerDisplay: CGDirectDisplayID?
     fileprivate private(set) var dragDisplay: CGDirectDisplayID?
 
-    private init(windows: [SCWindow]) {
-        self.windows = windows
-    }
-
-    static func select(windows: [SCWindow]) async -> SelectionTarget? {
-        let selection = AreaSelection(windows: windows)
-        let target = await withTaskCancellationHandler {
+    static func select() async -> SelectedArea? {
+        let selection = AreaSelection()
+        return await withTaskCancellationHandler {
             await selection.run()
         } onCancel: {
             Task { @MainActor in selection.finish(nil) }
         }
-        return target
     }
 
-    private func run() async -> SelectionTarget? {
+    private func run() async -> SelectedArea? {
         guard !Task.isCancelled else { return nil }
         return await withCheckedContinuation { continuation in
             completion = continuation
@@ -66,7 +57,7 @@ final class AreaSelection: NSObject {
 
     @objc private func displaysChanged() { finish(nil) }
 
-    fileprivate func finish(_ target: SelectionTarget?) {
+    fileprivate func finish(_ selection: SelectedArea?) {
         guard let completion else { return }
         self.completion = nil
         NotificationCenter.default.removeObserver(self)
@@ -75,30 +66,14 @@ final class AreaSelection: NSObject {
             panel.close()
         }
         panels.removeAll()
-        completion.resume(returning: target)
+        completion.resume(returning: selection)
     }
 
     fileprivate func updatePointer() {
         let pointer = NSEvent.mouseLocation
-        guard let panel = panels.first(where: { $0.frame.contains(pointer) }),
-              let canvas = panel.contentView as? SelectionCanvas else { return }
-        let local = canvas.convert(panel.convertPoint(fromScreen: pointer), from: nil)
-        let origin = CGDisplayBounds(canvas.displayID).origin
-        let point = CGPoint(x: origin.x + local.x, y: origin.y + local.y)
-        let candidate = pickingWindow ? windows.first { $0.frame.contains(point) } : nil
-        guard candidate?.windowID != highlighted?.windowID || pointerDisplay != canvas.displayID else { return }
+        guard let canvas = panels.first(where: { $0.frame.contains(pointer) })?.contentView as? SelectionCanvas,
+              pointerDisplay != canvas.displayID else { return }
         pointerDisplay = canvas.displayID
-        highlighted = candidate
-        redraw()
-    }
-
-    fileprivate func toggleWindowSelection() {
-        guard dragDisplay == nil else { return }
-        pickingWindow.toggle()
-        updatePointer()
-        for panel in panels {
-            if let view = panel.contentView { panel.invalidateCursorRects(for: view) }
-        }
         redraw()
     }
 
@@ -143,18 +118,14 @@ private final class SelectionCanvas: NSView {
 
     override func resetCursorRects() {
         super.resetCursorRects()
-        addCursorRect(bounds, cursor: area?.pickingWindow == true ? .pointingHand : .crosshair)
+        addCursorRect(bounds, cursor: .crosshair)
     }
 
     override func mouseMoved(with event: NSEvent) { area?.updatePointer() }
     override func mouseEntered(with event: NSEvent) { area?.updatePointer() }
 
     override func keyDown(with event: NSEvent) {
-        switch event.keyCode {
-        case 53: area?.finish(nil)
-        case 49: if !event.isARepeat { area?.toggleWindowSelection() }
-        default: break
-        }
+        if event.keyCode == 53 { area?.finish(nil) }
     }
 
     private func location(of event: NSEvent) -> CGPoint {
@@ -165,10 +136,8 @@ private final class SelectionCanvas: NSView {
     override func mouseDown(with event: NSEvent) {
         guard let area else { return }
         area.updatePointer()
-        if !area.pickingWindow {
-            start = location(of: event)
-            area.beginDrag(on: displayID)
-        }
+        start = location(of: event)
+        area.beginDrag(on: displayID)
     }
 
     override func mouseDragged(with event: NSEvent) {
@@ -181,17 +150,10 @@ private final class SelectionCanvas: NSView {
 
     override func mouseUp(with event: NSEvent) {
         guard let area else { return }
-        if area.pickingWindow {
-            area.updatePointer()
-            if let window = area.highlighted, let id = area.pointerDisplay {
-                area.finish(.window(window.windowID, id))
-            }
-            return
-        }
         mouseDragged(with: event)
         start = nil
         if let selection, selection.width >= 1, selection.height >= 1 {
-            area.finish(.region(displayID, selection))
+            area.finish(SelectedArea(displayID: displayID, rect: selection))
         } else {
             selection = nil
             area.endDrag()
@@ -200,29 +162,21 @@ private final class SelectionCanvas: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let area else { return }
-        let highlight: CGRect?
-        if let window = area.highlighted, area.pickingWindow {
-            let origin = CGDisplayBounds(displayID).origin
-            highlight = window.frame.offsetBy(dx: -origin.x, dy: -origin.y).intersection(bounds)
-        } else {
-            highlight = selection
-        }
         let dim = NSBezierPath(rect: bounds)
-        if let highlight, !highlight.isNull, !highlight.isEmpty {
-            dim.appendRect(highlight)
+        if let selection, !selection.isEmpty {
+            dim.appendRect(selection)
             dim.windingRule = .evenOdd
         }
         NSColor.black.withAlphaComponent(0.24).setFill()
         dim.fill()
-        if let highlight, !highlight.isNull, !highlight.isEmpty {
-            let border = NSBezierPath(rect: highlight.insetBy(dx: 0.5, dy: 0.5))
+        if let selection, !selection.isEmpty {
+            let border = NSBezierPath(rect: selection.insetBy(dx: 0.5, dy: 0.5))
             border.lineWidth = 1
             NSColor.white.setStroke()
             border.stroke()
         }
         if area.pointerDisplay == displayID, area.dragDisplay == nil {
-            let message = area.pickingWindow ? "Click a window · Space for area · Esc to cancel"
-                                             : "Drag to capture · Space for window · Esc to cancel"
+            let message = "Drag to capture · Esc to cancel"
             let text = NSAttributedString(string: message, attributes: [
                 .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 13, weight: .medium)
             ])

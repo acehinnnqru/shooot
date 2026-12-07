@@ -17,7 +17,7 @@ enum CaptureMode: String, CaseIterable, Identifiable {
 
     var detail: String {
         switch self {
-        case .area: return "Drag to select. Press Space to pick a window."
+        case .area: return "Drag to select."
         case .display: return "The display under the pointer."
         case .allDisplays: return "Combine the displays into one image."
         case .focusedWindow: return "The front window of the active app."
@@ -68,7 +68,7 @@ struct CaptureContext {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 
-    fileprivate static func orderedWindows() -> [[String: Any]] {
+    private static func orderedWindows() -> [[String: Any]] {
         CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? []
     }
@@ -90,32 +90,16 @@ enum ScreenCapture {
 
         switch mode {
         case .area:
-            let highestPickableLayer = Int(CGWindowLevelForKey(.modalPanelWindow))
-            let candidates = content.windows.filter { window in
-                guard let owner = window.owningApplication else { return false }
-                return window.isOnScreen && (0...highestPickableLayer).contains(window.windowLayer)
-                    && !window.frame.isEmpty && owner.processID != ProcessInfo.processInfo.processIdentifier
+            guard let selection = await AreaSelection.select() else { return nil }
+            guard let display = displays.first(where: { $0.displayID == selection.displayID }) else {
+                throw CaptureError.displayUnavailable
             }
-            let byID = Dictionary(uniqueKeysWithValues: candidates.map { ($0.windowID, $0) })
-            let ordered = CaptureContext.orderedWindows().compactMap { info in
-                (info[kCGWindowNumber as String] as? CGWindowID).flatMap { byID[$0] }
-            }
-            guard let target = await AreaSelection.select(windows: ordered) else { return nil }
-            switch target {
-            case let .region(id, rect):
-                guard let display = displays.first(where: { $0.displayID == id }) else {
-                    throw CaptureError.displayUnavailable
-                }
-                let image = try await captureDisplay(display, excluding: ownApps)
-                let scaleX = CGFloat(image.width) / display.frame.width
-                let scaleY = CGFloat(image.height) / display.frame.height
-                let pixels = rect.applying(CGAffineTransform(scaleX: scaleX, y: scaleY)).integral
-                guard let crop = image.cropping(to: pixels) else { throw CaptureError.emptySelection }
-                return CaptureResult(image: crop, displayID: id)
-            case let .window(id, displayID):
-                guard let window = byID[id] else { throw CaptureError.windowUnavailable }
-                return try await captureWindow(window, on: displayID)
-            }
+            let image = try await captureDisplay(display, excluding: ownApps)
+            let scaleX = CGFloat(image.width) / display.frame.width
+            let scaleY = CGFloat(image.height) / display.frame.height
+            let pixels = selection.rect.applying(CGAffineTransform(scaleX: scaleX, y: scaleY)).integral
+            guard let crop = image.cropping(to: pixels) else { throw CaptureError.emptySelection }
+            return CaptureResult(image: crop, displayID: selection.displayID)
         case .display:
             guard let display = displays.first(where: { $0.displayID == pointerDisplay }) else {
                 throw CaptureError.displayUnavailable

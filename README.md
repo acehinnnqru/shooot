@@ -1,12 +1,12 @@
 # Shooot
 
-Shooot is a macOS menu bar screenshot app. Press **⌃⇧4** and drag to capture an area, then paste the image with **⌘V**. Press **Space** before dragging to pick a window, or **Esc** to cancel.
+Shooot is a macOS menu bar screenshot app. Press **⌃⇧4** and drag to capture an area, then paste the image with **⌘V**. Press **Esc** to cancel.
 
 ## Run
 
 Open `Shooot.xcodeproj` in Xcode, select the **Shooot** scheme and **My Mac**, then press **⌘R**. The app requires macOS 14 or later.
 
-Click the viewfinder in the menu bar to capture an area, the display under the pointer, all displays, or the focused window. All-display captures preserve the desktop arrangement in one image. The focused-window command captures the active app’s front document or modal dialog. If a floating palette has keyboard focus, use Space in area capture to pick it directly.
+Click the viewfinder in the menu bar to capture an area, the display under the pointer, all displays, or the focused window. All-display captures preserve the desktop arrangement in one image. The focused-window command captures the active app’s front document or modal dialog.
 
 On first capture, follow macOS’s screen recording prompt. When access is missing, Shooot opens **System Settings → Privacy & Security → Screen & System Audio Recording** and shows a draggable app icon. Drop the icon in the list or add the app with **+**, then turn on access and reopen Shooot if prompted. Xcode runs **Shooot Debug** (`com.acehinnnqru.Shooot.Debug`). The release build is **Shooot** (`com.acehinnnqru.Shooot`). Each has its own permission and preferences.
 
