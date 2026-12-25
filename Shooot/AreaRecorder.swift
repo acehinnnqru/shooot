@@ -21,6 +21,11 @@ final class AreaRecorder: NSObject, SCStreamDelegate, SCRecordingOutputDelegate 
         self.onCompletion = onCompletion
     }
 
+    var isRecording: Bool {
+        if case .recording = state { return true }
+        return false
+    }
+
     func start(target: SelectionTarget) async throws {
         guard case .idle = state else { throw RecordingError.unavailable }
         state = .preparing

@@ -19,7 +19,7 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     private var menuContext: CaptureContext?
     private var menuIsOpen = false
     private var captureInProgress = false
-    private var recording: (recorder: AreaRecorder, displayID: CGDirectDisplayID, overlay: RecordingAreaOverlay?)?
+    private var recording: (recorder: AreaRecorder, displayID: CGDirectDisplayID, overlay: RecordingOverlay?)?
     private var recordingPreviews: [RecordingPreview] = []
     private var feedback: NSPopover?
 
@@ -166,18 +166,19 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
 
     private func startRecording(_ target: SelectionTarget) async {
         let displayID: CGDirectDisplayID
-        let overlay: RecordingAreaOverlay?
+        let region: CGRect?
         switch target {
-        case let .region(id, region):
+        case let .region(id, rect):
             displayID = id
-            let screen = NSScreen.screens.first { CaptureContext.displayID(for: $0) == id }
-            overlay = screen.map { RecordingAreaOverlay(screen: $0, region: region) }
+            region = rect
         case let .window(_, id):
             displayID = id
-            overlay = nil
+            region = nil
         case .display:
             return
         }
+        let screen = NSScreen.screens.first { CaptureContext.displayID(for: $0) == displayID }
+        let overlay = screen.map { RecordingOverlay(screen: $0, region: region) }
         let recorder = AreaRecorder { [weak self] result in
             self?.finishRecording(result, on: displayID)
         }
@@ -186,7 +187,9 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
         overlay?.orderFrontRegardless()
         do {
             try await recorder.start(target: target)
+            guard recorder.isRecording else { return }
             updateRecordingIndicator()
+            overlay?.showStartToast()
         } catch {
             endRecording()
             showCaptureError(error, on: displayID)

@@ -455,8 +455,11 @@ private final class SelectionPanel: NSPanel {
 }
 
 @MainActor
-final class RecordingAreaOverlay: NSPanel {
-    init(screen: NSScreen, region: CGRect) {
+final class RecordingOverlay: NSPanel {
+    private let mask: MaskView
+
+    init(screen: NSScreen, region: CGRect?) {
+        mask = MaskView(region: region)
         super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
         setFrame(screen.frame, display: false)
@@ -468,16 +471,29 @@ final class RecordingAreaOverlay: NSPanel {
         hasShadow = false
         ignoresMouseEvents = true
         isReleasedWhenClosed = false
-        contentView = MaskView(region: region)
+        contentView = mask
     }
 
     override var canBecomeKey: Bool { false }
     override var canBecomeMain: Bool { false }
 
-    private final class MaskView: NSView {
-        private let region: CGRect
+    func showStartToast() {
+        mask.showsStartToast = true
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            guard let self else { return }
+            mask.showsStartToast = false
+            if mask.region == nil { orderOut(nil) }
+        }
+    }
 
-        init(region: CGRect) {
+    private final class MaskView: NSView {
+        let region: CGRect?
+        var showsStartToast = false {
+            didSet { needsDisplay = true }
+        }
+
+        init(region: CGRect?) {
             self.region = region
             super.init(frame: .zero)
         }
@@ -486,7 +502,12 @@ final class RecordingAreaOverlay: NSPanel {
         override var isFlipped: Bool { true }
 
         override func draw(_ dirtyRect: NSRect) {
-            drawDimMask(in: bounds, excluding: region, opacity: 0.24)
+            if let region {
+                drawDimMask(in: bounds, excluding: region, opacity: 0.24)
+            }
+            if showsStartToast {
+                drawCaptureHint("Recording started · Stop from the menu bar", in: bounds, atTop: true, recording: true)
+            }
         }
     }
 }
@@ -641,7 +662,7 @@ private final class SelectionCanvas: NSView {
             return
         }
 
-        drawDimMask(in: bounds, excluding: selection, opacity: 0.24)
+        drawDimMask(in: bounds, excluding: selection, opacity: 0.34)
         if let selection, !selection.isEmpty {
             let border = NSBezierPath(rect: selection.insetBy(dx: 0.5, dy: 0.5))
             border.lineWidth = 1
@@ -650,22 +671,14 @@ private final class SelectionCanvas: NSView {
         }
         if area.pointerDisplay == displayID, area.dragDisplay == nil {
             let message = area.recordsSelection ? "Drag to record · Esc to cancel" : "Drag to capture · Esc to cancel"
-            let text = NSAttributedString(string: message, attributes: [
-                .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 13, weight: .medium)
-            ])
-            let size = text.size()
-            let label = CGRect(x: (bounds.width - size.width) / 2 - 12, y: min(54, bounds.height / 4),
-                               width: size.width + 24, height: size.height + 14)
-            NSColor.black.withAlphaComponent(0.72).setFill()
-            NSBezierPath(roundedRect: label, xRadius: 8, yRadius: 8).fill()
-            text.draw(at: CGPoint(x: label.minX + 12, y: label.minY + 7))
+            drawCaptureHint(message, in: bounds, atTop: true)
         }
     }
 
     private func drawSmartOverlay(for area: AreaSelection) {
         let target = area.dragDisplay == nil ? area.smartHighlight : nil
         let outline = target?.frame.offsetBy(dx: -displayOrigin.x, dy: -displayOrigin.y) ?? selection
-        drawDimMask(in: bounds, excluding: outline, opacity: outline == nil ? 0.07 : 0.14)
+        drawDimMask(in: bounds, excluding: outline, opacity: outline == nil ? 0.22 : 0.34)
 
         if let outline, outline.intersects(bounds) {
             let pixel = 1 / (window?.backingScaleFactor ?? 2)
@@ -690,32 +703,19 @@ private final class SelectionCanvas: NSView {
         }
         if area.dragDisplay == nil { drawDisplayCorner(active: target?.target == .display(displayID)) }
         guard (area.dragDisplay ?? area.pointerDisplay) == displayID else { return }
+        let message: String
         if area.recordsSelection {
             let shortcut = area.recordShortcutEnabled ? " · R to switch back" : ""
-            drawSmartHint("Record mode · Select an area or window\(shortcut) · Esc to cancel")
+            message = "Record mode · Select an area or window\(shortcut) · Esc to cancel"
         } else if area.isHoldingToRecord {
-            drawSmartHint("Hold still to record · Release for screenshot")
-        } else if area.dragDisplay == nil {
-            if area.recordShortcutEnabled {
-                let action = target == nil ? "Hover an edge or drag" : "Click or drag"
-                drawSmartHint("\(action) · R to record · Esc to cancel")
-            } else if target == nil {
-                drawSmartHint("Hover an edge or drag · Esc to cancel")
-            }
+            message = "Hold still to record · Release for screenshot"
+        } else {
+            guard area.dragDisplay == nil, area.recordShortcutEnabled || target == nil else { return }
+            let action = target == nil ? "Hover an edge or drag" : "Click or drag"
+            let shortcut = area.recordShortcutEnabled ? " · R to record" : ""
+            message = "\(action)\(shortcut) · Esc to cancel"
         }
-    }
-
-    private func drawSmartHint(_ message: String) {
-        let text = NSAttributedString(string: message, attributes: [
-            .foregroundColor: NSColor.white.withAlphaComponent(0.92),
-            .font: NSFont.systemFont(ofSize: 11, weight: .medium)
-        ])
-        let size = text.size()
-        let label = CGRect(x: bounds.midX - size.width / 2 - 9, y: bounds.maxY - size.height - 34,
-                           width: size.width + 18, height: size.height + 8)
-        NSColor.black.withAlphaComponent(0.48).setFill()
-        NSBezierPath(roundedRect: label, xRadius: 6, yRadius: 6).fill()
-        text.draw(at: CGPoint(x: label.minX + 9, y: label.minY + 4))
+        drawCaptureHint(message, in: bounds, atTop: false)
     }
 
     private func drawGuides(_ guides: CaptureGuides) {
@@ -753,6 +753,25 @@ private final class SelectionCanvas: NSView {
             icon.draw(in: iconFrame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
     }
+}
+
+private func drawCaptureHint(_ message: String, in bounds: CGRect, atTop: Bool, recording: Bool = false) {
+    let text = NSAttributedString(string: message, attributes: [
+        .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 15, weight: .medium)
+    ])
+    let size = text.size()
+    let dotSpace: CGFloat = recording ? 18 : 0
+    let width = size.width + 28 + dotSpace
+    let height = size.height + 16
+    let y = atTop ? min(54, bounds.height / 4) : bounds.maxY - height - 26
+    let label = CGRect(x: bounds.midX - width / 2, y: y, width: width, height: height).integral
+    NSColor.black.withAlphaComponent(0.76).setFill()
+    NSBezierPath(roundedRect: label, xRadius: 10, yRadius: 10).fill()
+    if recording {
+        NSColor.systemRed.setFill()
+        NSBezierPath(ovalIn: CGRect(x: label.minX + 14, y: label.midY - 5, width: 10, height: 10)).fill()
+    }
+    text.draw(at: CGPoint(x: label.minX + 14 + dotSpace, y: label.minY + 8))
 }
 
 private func drawDimMask(in bounds: CGRect, excluding outline: CGRect?, opacity: CGFloat) {
