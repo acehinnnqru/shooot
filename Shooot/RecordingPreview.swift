@@ -2,7 +2,7 @@ import AppKit
 import AVKit
 
 @MainActor
-final class RecordingPreview: NSWindow {
+final class RecordingPreview: NSPanel {
     private let source: URL
     private let copy: @MainActor (URL, Bool) async throws -> Void
     private let save: @MainActor (URL) async throws -> Void
@@ -30,12 +30,18 @@ final class RecordingPreview: NSWindow {
         let height = min(480, visible.height * 0.9)
         super.init(contentRect: NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2,
                                        width: width, height: height),
-                   styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
+                   styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "Recording Preview"
         isReleasedWhenClosed = false
+        isFloatingPanel = true
+        level = .floating
+        hidesOnDeactivate = false
+        collectionBehavior = [.moveToActiveSpace, .canJoinAllApplications]
         contentMinSize = NSSize(width: min(360, width), height: min(240, height))
         configureContent()
     }
+
+    override var canBecomeKey: Bool { true }
 
     private func configureContent() {
         let surface = NSView()

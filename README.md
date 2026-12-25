@@ -16,7 +16,9 @@ When screen recording access is missing, Shooot shows a permission panel. Click 
 
 ## Record an area
 
-Choose **Record Area** in the menu bar and drag a rectangle to start a silent recording. Choose **Stop Recording** to open the preview. Scrub to a playback position, play the video, or use **Clip** to trim it before copying or saving.
+Choose **Record Area** in the menu bar and drag a rectangle to start a silent recording. Choose **Stop Recording** to open the preview. Use **Show Recording Preview** to bring an open preview forward again. Scrub to a playback position, play the video, or use **Clip** to trim it before copying or saving.
+
+In **Smart Capture…**, keep the mouse button down and still after drawing a region or pressing a highlighted window to begin recording. The default hold is three seconds. Press **R** on the overlay to enter recording mode, then drag a region or click a highlighted window. The **Smart Capture** settings let you turn off either trigger or adjust the hold duration.
 
 **Copy** copies the MP4. Open its menu to **Copy as GIF**. **Save** writes an MP4 to the same folder as screenshots and asks you to choose a folder the first time if needed.
 

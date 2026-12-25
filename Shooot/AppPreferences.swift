@@ -24,6 +24,12 @@ enum PreviewCorner: String, CaseIterable, Identifiable {
 
 @MainActor
 final class AppPreferences: ObservableObject {
+    static let holdToRecordSecondsRange = 1...10
+    private static let defaultHoldToRecordSeconds = 3
+
+    @Published private(set) var holdToRecord: Bool
+    @Published private(set) var holdToRecordSeconds: Int
+    @Published private(set) var recordShortcutEnabled: Bool
     @Published private(set) var copyToClipboard: Bool
     @Published private(set) var copyEditsOnEscape: Bool
     @Published private(set) var preview: PreviewMode
@@ -37,7 +43,13 @@ final class AppPreferences: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["copyToClipboard": true, "copyEditsOnEscape": true, "saveToFolder": false])
+        defaults.register(defaults: ["holdToRecord": true, "holdToRecordSeconds": Self.defaultHoldToRecordSeconds,
+                                     "recordShortcutEnabled": true, "copyToClipboard": true,
+                                     "copyEditsOnEscape": true, "saveToFolder": false])
+        holdToRecord = defaults.bool(forKey: "holdToRecord")
+        let seconds = defaults.integer(forKey: "holdToRecordSeconds")
+        holdToRecordSeconds = Self.holdToRecordSecondsRange.contains(seconds) ? seconds : Self.defaultHoldToRecordSeconds
+        recordShortcutEnabled = defaults.bool(forKey: "recordShortcutEnabled")
         let mode = PreviewMode(rawValue: defaults.string(forKey: "preview") ?? "") ?? .thumbnail
         let bookmark = defaults.data(forKey: "folderBookmark")
         let save = defaults.bool(forKey: "saveToFolder") && bookmark != nil
@@ -48,6 +60,22 @@ final class AppPreferences: ObservableObject {
         saveToFolder = save
         folderName = defaults.string(forKey: "folderName")
         folderBookmark = bookmark
+    }
+
+    func setHoldToRecord(_ enabled: Bool) {
+        holdToRecord = enabled
+        defaults.set(enabled, forKey: "holdToRecord")
+    }
+
+    func setHoldToRecordSeconds(_ seconds: Int) {
+        guard Self.holdToRecordSecondsRange.contains(seconds) else { return }
+        holdToRecordSeconds = seconds
+        defaults.set(seconds, forKey: "holdToRecordSeconds")
+    }
+
+    func setRecordShortcutEnabled(_ enabled: Bool) {
+        recordShortcutEnabled = enabled
+        defaults.set(enabled, forKey: "recordShortcutEnabled")
     }
 
     func setCopy(_ enabled: Bool) {

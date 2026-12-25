@@ -81,6 +81,9 @@ struct ContentView: View {
                             shortcutRow(mode)
                         }
                     }
+                    group("Smart Capture") {
+                        smartCaptureControls
+                    }
                     group("After capture") {
                         outputControls
                     }
@@ -141,6 +144,34 @@ struct ContentView: View {
             .accessibilityLabel("Set \(mode.title) shortcut")
             .accessibilityValue(shortcuts.shortcuts[mode]?.keycaps.joined() ?? "Unassigned")
             .help("Press a shortcut, Delete to clear, or Esc to cancel.")
+        }
+        .padding(12)
+    }
+
+    private var smartCaptureControls: some View {
+        VStack(spacing: 8) {
+            controlRow("Hold to Record") {
+                Toggle("Hold to Record", isOn: Binding(get: { preferences.holdToRecord }, set: preferences.setHoldToRecord))
+                    .labelsHidden().toggleStyle(.switch)
+                    .help("Keep the mouse button down and the pointer still on an area or window to start recording.")
+            }
+            if preferences.holdToRecord {
+                controlRow("Hold Duration", secondary: true) {
+                    Picker("Hold Duration", selection: Binding(get: { preferences.holdToRecordSeconds },
+                                                               set: preferences.setHoldToRecordSeconds)) {
+                        ForEach(AppPreferences.holdToRecordSecondsRange, id: \.self) { seconds in
+                            Text("\(seconds) s").tag(seconds)
+                        }
+                    }
+                    .labelsHidden().pickerStyle(.menu).buttonStyle(.borderless).fixedSize()
+                }
+            }
+            controlRow("Press R to Switch to Recording") {
+                Toggle("Press R to Switch to Recording", isOn: Binding(get: { preferences.recordShortcutEnabled },
+                                                                      set: preferences.setRecordShortcutEnabled))
+                    .labelsHidden().toggleStyle(.switch)
+                    .help("Press R while the Smart Capture overlay is open, then select an area or window.")
+            }
         }
         .padding(12)
     }

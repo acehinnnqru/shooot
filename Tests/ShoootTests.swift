@@ -33,6 +33,15 @@ final class ShoootTests: XCTestCase {
         XCTAssertTrue(SmartCaptureGeometry.startsDrag(from: .zero, to: CGPoint(x: 3, y: 3)))
     }
 
+    func testSmartCaptureHoldUsesPointerMovementAndOnlyRecordsRegionsOrWindows() {
+        let anchor = CGPoint(x: 40, y: 80)
+        XCTAssertFalse(SmartCaptureGeometry.hasMovedDuringHold(from: anchor, to: CGPoint(x: 41, y: 81)))
+        XCTAssertTrue(SmartCaptureGeometry.hasMovedDuringHold(from: anchor, to: CGPoint(x: 42, y: 80)))
+        XCTAssertTrue(SelectionTarget.region(1, CGRect(x: 0, y: 0, width: 20, height: 20)).supportsRecording)
+        XCTAssertTrue(SelectionTarget.window(7, 1).supportsRecording)
+        XCTAssertFalse(SelectionTarget.display(1).supportsRecording)
+    }
+
     func testSmartCaptureSnapsBothMovingEdgesToTheNearestRelevantLines() {
         let bounds = CGRect(x: 0, y: 0, width: 400, height: 300)
         let start = CGPoint(x: 220, y: 200)
@@ -254,6 +263,33 @@ final class ShoootTests: XCTestCase {
         edits.redo()
         edits.redo()
         XCTAssertEqual(try pixel(XCTUnwrap(edits.render()), x: 1, y: 2), red)
+    }
+
+    @MainActor
+    func testSmartCaptureRecordingPreferencesDefaultAndPersistIndependently() throws {
+        let domain = "ShoootTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let preferences = AppPreferences(defaults: defaults)
+        XCTAssertTrue(preferences.holdToRecord)
+        XCTAssertEqual(preferences.holdToRecordSeconds, 3)
+        XCTAssertTrue(preferences.recordShortcutEnabled)
+
+        preferences.setHoldToRecord(false)
+        preferences.setHoldToRecordSeconds(5)
+        let restored = AppPreferences(defaults: defaults)
+        XCTAssertFalse(restored.holdToRecord)
+        XCTAssertEqual(restored.holdToRecordSeconds, 5)
+        XCTAssertTrue(restored.recordShortcutEnabled)
+
+        restored.setRecordShortcutEnabled(false)
+        restored.setHoldToRecordSeconds(0)
+        XCTAssertEqual(restored.holdToRecordSeconds, 5)
+        defaults.set(20, forKey: "holdToRecordSeconds")
+        let afterInvalidDuration = AppPreferences(defaults: defaults)
+        XCTAssertFalse(afterInvalidDuration.holdToRecord)
+        XCTAssertEqual(afterInvalidDuration.holdToRecordSeconds, 3)
+        XCTAssertFalse(afterInvalidDuration.recordShortcutEnabled)
     }
 
     @MainActor

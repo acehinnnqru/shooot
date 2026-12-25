@@ -82,9 +82,15 @@ struct CaptureResult {
     let displayID: CGDirectDisplayID
 }
 
+enum CaptureOutcome {
+    case screenshot(CaptureResult)
+    case recording(SelectionTarget)
+}
+
 @MainActor
 enum ScreenCapture {
-    static func capture(_ mode: CaptureMode, context: CaptureContext) async throws -> CaptureResult? {
+    static func capture(_ mode: CaptureMode, context: CaptureContext, holdToRecordDelay: TimeInterval?,
+                        recordShortcutEnabled: Bool) async throws -> CaptureOutcome? {
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         let ownApps = ownApplications(in: content)
         let displays = content.displays.filter { CGDisplayMirrorsDisplay($0.displayID) == kCGNullDirectDisplay }
@@ -93,8 +99,10 @@ enum ScreenCapture {
 
         switch mode {
         case .area:
-            guard case let .region(id, rect)? = await AreaSelection.select() else { return nil }
-            return try await captureRegion(rect, on: id, from: displays, excluding: ownApps)
+            guard let selection = await AreaSelection.select(), case let .region(id, rect) = selection.target else {
+                return nil
+            }
+            return .screenshot(try await captureRegion(rect, on: id, from: displays, excluding: ownApps))
         case .smart:
             let highestPickableLayer = Int(CGWindowLevelForKey(.modalPanelWindow))
             let candidates = content.windows.filter { window in
@@ -114,25 +122,29 @@ enum ScreenCapture {
                 }
                 return await analyzeDisplay(snapshot, displaySize: display.frame.size)
             }
-            guard let target = await AreaSelection.select(windows: ordered, snapshots: snapshots,
-                                                         analysisProvider: analysisProvider) else {
+            guard let selection = await AreaSelection.select(windows: ordered, snapshots: snapshots,
+                                                             analysisProvider: analysisProvider,
+                                                             holdToRecordDelay: holdToRecordDelay,
+                                                             recordShortcutEnabled: recordShortcutEnabled) else {
                 return nil
             }
-            switch target {
+            if selection.isRecording { return .recording(selection.target) }
+            switch selection.target {
             case let .region(id, rect):
-                return try await captureRegion(rect, on: id, from: displays, excluding: ownApps, snapshot: snapshots[id])
+                return .screenshot(try await captureRegion(rect, on: id, from: displays,
+                                                          excluding: ownApps, snapshot: snapshots[id]))
             case let .window(id, displayID):
                 guard let window = byID[id] else { throw CaptureError.windowUnavailable }
-                return try await captureWindow(window, on: displayID)
+                return .screenshot(try await captureWindow(window, on: displayID))
             case let .display(id):
-                if let snapshot = snapshots[id] { return CaptureResult(image: snapshot, displayID: id) }
-                return try await captureSingleDisplay(id, from: displays, excluding: ownApps)
+                if let snapshot = snapshots[id] { return .screenshot(CaptureResult(image: snapshot, displayID: id)) }
+                return .screenshot(try await captureSingleDisplay(id, from: displays, excluding: ownApps))
             }
         case .display:
-            return try await captureSingleDisplay(pointerDisplay, from: displays, excluding: ownApps)
+            return .screenshot(try await captureSingleDisplay(pointerDisplay, from: displays, excluding: ownApps))
         case .allDisplays:
             let image = try await captureDesktop(displays, excluding: ownApps)
-            return CaptureResult(image: image, displayID: pointerDisplay)
+            return .screenshot(CaptureResult(image: image, displayID: pointerDisplay))
         case .focusedWindow:
             guard let window = content.windows.first(where: {
                 $0.windowID == context.windowID && $0.owningApplication?.processID == context.ownerPID && $0.isOnScreen
@@ -140,7 +152,7 @@ enum ScreenCapture {
             let display = displays.max { lhs, rhs in
                 overlap(lhs.frame, window.frame) < overlap(rhs.frame, window.frame)
             }
-            return try await captureWindow(window, on: display?.displayID ?? pointerDisplay)
+            return .screenshot(try await captureWindow(window, on: display?.displayID ?? pointerDisplay))
         }
     }
 

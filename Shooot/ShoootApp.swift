@@ -15,11 +15,12 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     }
     private var statusItem: NSStatusItem!
     private var recordItem: NSMenuItem!
+    private var previewItem: NSMenuItem!
     private var menuContext: CaptureContext?
     private var menuIsOpen = false
     private var captureInProgress = false
     private var recording: (recorder: AreaRecorder, displayID: CGDirectDisplayID, overlay: RecordingAreaOverlay?)?
-    private var recordingPreviews: Set<RecordingPreview> = []
+    private var recordingPreviews: [RecordingPreview] = []
     private var feedback: NSPopover?
 
     static func main() {
@@ -44,6 +45,10 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
         menu.addItem(.separator())
         recordItem = menu.addItem(withTitle: "Record Area", action: #selector(toggleRecording), keyEquivalent: "")
         recordItem.target = self
+        previewItem = menu.addItem(withTitle: "Show Recording Preview", action: #selector(showLatestRecordingPreview),
+                                   keyEquivalent: "")
+        previewItem.target = self
+        previewItem.isHidden = true
         menu.addItem(.separator())
         let settingsItem = menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
@@ -67,6 +72,7 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     func menuNeedsUpdate(_ menu: NSMenu) {
         recordItem.title = recording == nil ? "Record Area" : "Stop Recording"
         recordItem.isEnabled = !captureInProgress
+        previewItem.isHidden = recordingPreviews.isEmpty
         for item in menu.items {
             guard let raw = item.representedObject as? String, let mode = CaptureMode(rawValue: raw) else { continue }
             item.isEnabled = !captureInProgress && recording == nil
@@ -148,26 +154,38 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
             recording.overlay?.orderOut(nil)
             Task { await stopRecording(recording.recorder, on: recording.displayID) }
         } else {
-            Task { await startRecording() }
+            Task { await selectRecordingArea() }
         }
     }
 
-    private func startRecording() async {
+    private func selectRecordingArea() async {
         defer { captureInProgress = false }
-        guard case let .region(displayID, region) = await AreaSelection.select(windows: [], isRecording: true) else {
+        guard let selection = await AreaSelection.select(startsInRecordingMode: true) else { return }
+        await startRecording(selection.target)
+    }
+
+    private func startRecording(_ target: SelectionTarget) async {
+        let displayID: CGDirectDisplayID
+        let overlay: RecordingAreaOverlay?
+        switch target {
+        case let .region(id, region):
+            displayID = id
+            let screen = NSScreen.screens.first { CaptureContext.displayID(for: $0) == id }
+            overlay = screen.map { RecordingAreaOverlay(screen: $0, region: region) }
+        case let .window(_, id):
+            displayID = id
+            overlay = nil
+        case .display:
             return
         }
-        let recorder = AreaRecorder { [weak self] error in
-            self?.endRecording()
-            self?.showCaptureError(error, on: displayID)
+        let recorder = AreaRecorder { [weak self] result in
+            self?.finishRecording(result, on: displayID)
         }
-        let screen = NSScreen.screens.first { CaptureContext.displayID(for: $0) == displayID }
-        let overlay = screen.map { RecordingAreaOverlay(screen: $0, region: region) }
         recording = (recorder, displayID, overlay)
         // Make the overlay visible before ScreenCaptureKit enumerates and excludes Shooot's windows.
         overlay?.orderFrontRegardless()
         do {
-            try await recorder.start(displayID: displayID, region: region)
+            try await recorder.start(target: target)
             updateRecordingIndicator()
         } catch {
             endRecording()
@@ -176,14 +194,21 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     }
 
     private func stopRecording(_ recorder: AreaRecorder, on displayID: CGDirectDisplayID) async {
-        defer {
-            captureInProgress = false
-            endRecording()
-        }
+        defer { captureInProgress = false }
+        guard recording?.recorder === recorder else { return }
         do {
-            let url = try await recorder.stop()
-            showRecording(url, on: displayID)
+            finishRecording(.success(try await recorder.stop()), on: displayID)
         } catch {
+            finishRecording(.failure(error), on: displayID)
+        }
+    }
+
+    private func finishRecording(_ result: Result<URL, Error>, on displayID: CGDirectDisplayID) {
+        endRecording()
+        switch result {
+        case let .success(url):
+            showRecording(url, on: displayID)
+        case let .failure(error):
             showCaptureError(error, on: displayID)
         }
     }
@@ -216,13 +241,24 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
             outputs.discard(url)
         })
         preview.delegate = self
-        recordingPreviews.insert(preview)
-        NSApp.activate()
+        recordingPreviews.append(preview)
+        presentRecordingPreview(preview)
+    }
+
+    @objc private func showLatestRecordingPreview() {
+        guard let preview = recordingPreviews.last else { return }
+        presentRecordingPreview(preview)
+    }
+
+    private func presentRecordingPreview(_ preview: RecordingPreview) {
+        preview.orderFrontRegardless()
         preview.makeKeyAndOrderFront(nil)
     }
 
     func windowWillClose(_ notification: Notification) {
-        if let preview = notification.object as? RecordingPreview { recordingPreviews.remove(preview) }
+        if let preview = notification.object as? RecordingPreview {
+            recordingPreviews.removeAll { $0 === preview }
+        }
     }
 
     private func capture(_ mode: CaptureMode, context: CaptureContext) {
@@ -233,8 +269,14 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
         Task {
             defer { captureInProgress = false }
             do {
-                guard let result = try await ScreenCapture.capture(mode, context: context) else { return }
-                await outputs.deliver(result)
+                let delay = preferences.holdToRecord ? TimeInterval(preferences.holdToRecordSeconds) : nil
+                let outcome = try await ScreenCapture.capture(mode, context: context, holdToRecordDelay: delay,
+                                                              recordShortcutEnabled: preferences.recordShortcutEnabled)
+                switch outcome {
+                case let .screenshot(result): await outputs.deliver(result)
+                case let .recording(target): await startRecording(target)
+                case nil: break
+                }
             } catch {
                 showCaptureError(error, on: context.displayID)
             }

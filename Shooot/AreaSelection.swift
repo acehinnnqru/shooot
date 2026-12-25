@@ -5,6 +5,18 @@ enum SelectionTarget: Equatable {
     case region(CGDirectDisplayID, CGRect)
     case window(CGWindowID, CGDirectDisplayID)
     case display(CGDirectDisplayID)
+
+    var supportsRecording: Bool {
+        switch self {
+        case .region, .window: true
+        case .display: false
+        }
+    }
+}
+
+struct CaptureSelection {
+    let target: SelectionTarget
+    let isRecording: Bool
 }
 
 struct CaptureEdges: OptionSet {
@@ -36,6 +48,10 @@ enum SmartCaptureGeometry {
 
     static func startsDrag(from start: CGPoint, to point: CGPoint) -> Bool {
         hypot(point.x - start.x, point.y - start.y) >= 4
+    }
+
+    static func hasMovedDuringHold(from anchor: CGPoint, to point: CGPoint) -> Bool {
+        hypot(point.x - anchor.x, point.y - anchor.y) >= 2
     }
 
     static func edges(near point: CGPoint, of frame: CGRect) -> CaptureEdges {
@@ -166,31 +182,41 @@ final class AreaSelection: NSObject {
     typealias AnalysisProvider = @MainActor (CGDirectDisplayID) async -> DisplayAnalysis
 
     private let windows: [SCWindow]
-    fileprivate let isRecording: Bool
     private let snapshots: [CGDirectDisplayID: CGImage]
     private let analysisProvider: AnalysisProvider?
+    private let holdToRecordDelay: TimeInterval?
+    fileprivate let recordShortcutEnabled: Bool
     private var analyses: [CGDirectDisplayID: DisplayAnalysis] = [:]
     private var analysisTasks: [CGDirectDisplayID: Task<Void, Never>] = [:]
     private var snapEdgesByDisplay: [CGDirectDisplayID: [ScreenEdge]] = [:]
     private var panels: [SelectionPanel] = []
-    private var completion: CheckedContinuation<SelectionTarget?, Never>?
+    private var completion: CheckedContinuation<CaptureSelection?, Never>?
+    private var recordingHold: (target: SelectionTarget, anchor: CGPoint)?
+    private var recordingHoldTask: Task<Void, Never>?
     fileprivate private(set) var pointerDisplay: CGDirectDisplayID?
     fileprivate private(set) var dragDisplay: CGDirectDisplayID?
     fileprivate private(set) var smartHighlight: SmartHighlight?
+    fileprivate private(set) var recordsSelection: Bool
     fileprivate var isSmart: Bool { analysisProvider != nil }
+    fileprivate var isHoldingToRecord: Bool { recordingHold != nil }
 
     private init(windows: [SCWindow], snapshots: [CGDirectDisplayID: CGImage],
-                 analysisProvider: AnalysisProvider?, isRecording: Bool) {
-        self.isRecording = isRecording
+                 analysisProvider: AnalysisProvider?, holdToRecordDelay: TimeInterval?,
+                 recordShortcutEnabled: Bool, startsInRecordingMode: Bool) {
         self.windows = windows
         self.snapshots = snapshots
         self.analysisProvider = analysisProvider
+        self.holdToRecordDelay = holdToRecordDelay
+        self.recordShortcutEnabled = recordShortcutEnabled
+        recordsSelection = startsInRecordingMode
     }
 
     static func select(windows: [SCWindow] = [], snapshots: [CGDirectDisplayID: CGImage] = [:],
-                       analysisProvider: AnalysisProvider? = nil, isRecording: Bool = false) async -> SelectionTarget? {
-        let selection = AreaSelection(windows: windows, snapshots: snapshots,
-                                      analysisProvider: analysisProvider, isRecording: isRecording)
+                       analysisProvider: AnalysisProvider? = nil, holdToRecordDelay: TimeInterval? = nil,
+                       recordShortcutEnabled: Bool = false, startsInRecordingMode: Bool = false) async -> CaptureSelection? {
+        let selection = AreaSelection(windows: windows, snapshots: snapshots, analysisProvider: analysisProvider,
+                                      holdToRecordDelay: holdToRecordDelay, recordShortcutEnabled: recordShortcutEnabled,
+                                      startsInRecordingMode: startsInRecordingMode)
         return await withTaskCancellationHandler {
             await selection.run()
         } onCancel: {
@@ -198,7 +224,7 @@ final class AreaSelection: NSObject {
         }
     }
 
-    private func run() async -> SelectionTarget? {
+    private func run() async -> CaptureSelection? {
         guard !Task.isCancelled else { return nil }
         return await withCheckedContinuation { continuation in
             completion = continuation
@@ -248,9 +274,10 @@ final class AreaSelection: NSObject {
 
     @objc private func displaysChanged() { finish(nil) }
 
-    fileprivate func finish(_ target: SelectionTarget?) {
+    fileprivate func finish(_ target: SelectionTarget?, forceRecording: Bool = false) {
         guard let completion else { return }
         self.completion = nil
+        cancelRecordingHold()
         NotificationCenter.default.removeObserver(self)
         for task in analysisTasks.values { task.cancel() }
         analysisTasks.removeAll()
@@ -259,7 +286,61 @@ final class AreaSelection: NSObject {
             panel.close()
         }
         panels.removeAll()
-        completion.resume(returning: target)
+        completion.resume(returning: target.map {
+            CaptureSelection(target: $0, isRecording: $0.supportsRecording && (recordsSelection || forceRecording))
+        })
+    }
+
+    fileprivate func toggleRecordingMode() {
+        guard isSmart, recordShortcutEnabled else { return }
+        recordsSelection.toggle()
+        cancelRecordingHold()
+        redraw(updatingCursors: false)
+    }
+
+    fileprivate func updateRecordingHold(for target: SelectionTarget?, at pointer: CGPoint) {
+        guard completion != nil, isSmart, !recordsSelection, let delay = holdToRecordDelay, delay.isFinite, delay > 0,
+              let target, target.supportsRecording else {
+            cancelRecordingHold()
+            return
+        }
+        if let hold = recordingHold, !SmartCaptureGeometry.hasMovedDuringHold(from: hold.anchor, to: pointer) {
+            return
+        }
+        let wasHolding = isHoldingToRecord
+        recordingHoldTask?.cancel()
+        recordingHold = (target, pointer)
+        if !wasHolding { redraw(updatingCursors: false) }
+        recordingHoldTask = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(delay)) } catch { return }
+            guard !Task.isCancelled else { return }
+            self?.completeRecordingHold()
+        }
+    }
+
+    fileprivate func cancelRecordingHold() {
+        guard recordingHold != nil else { return }
+        recordingHoldTask?.cancel()
+        recordingHoldTask = nil
+        recordingHold = nil
+        if completion != nil { redraw(updatingCursors: false) }
+    }
+
+    private func completeRecordingHold() {
+        guard let hold = recordingHold, NSEvent.pressedMouseButtons & 1 != 0,
+              !SmartCaptureGeometry.hasMovedDuringHold(from: hold.anchor, to: NSEvent.mouseLocation) else {
+            cancelRecordingHold()
+            return
+        }
+        let target: SelectionTarget?
+        if let dragDisplay {
+            target = panels.lazy.compactMap(\.canvas).first { $0.displayID == dragDisplay }?.selectedRegionTarget
+        } else {
+            updatePointer()
+            target = smartHighlight?.target == hold.target ? hold.target : nil
+        }
+        guard let target else { cancelRecordingHold(); return }
+        finish(target, forceRecording: true)
     }
 
     fileprivate func updatePointer(at position: CGPoint? = nil) {
@@ -422,6 +503,11 @@ private final class SelectionCanvas: NSView {
     private var startGuides = CaptureGuides()
     private var dragGuides = CaptureGuides()
 
+    fileprivate var selectedRegionTarget: SelectionTarget? {
+        guard let selection, selection.width >= 1, selection.height >= 1 else { return nil }
+        return .region(displayID, selection)
+    }
+
     init(area: AreaSelection, displayID: CGDirectDisplayID, frame: CGRect) {
         self.area = area
         self.displayID = displayID
@@ -447,7 +533,12 @@ private final class SelectionCanvas: NSView {
     override func mouseExited(with event: NSEvent) { area?.updatePointer() }
 
     override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 { area?.finish(nil) }
+        if event.keyCode == 53 {
+            area?.finish(nil)
+        } else if !event.isARepeat, event.charactersIgnoringModifiers?.lowercased() == "r",
+                  event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+            area?.toggleRecordingMode()
+        }
     }
 
     override func flagsChanged(with event: NSEvent) {
@@ -460,7 +551,8 @@ private final class SelectionCanvas: NSView {
 
     override func mouseDown(with event: NSEvent) {
         guard let area else { return }
-        area.updatePointer(at: window?.convertPoint(toScreen: event.locationInWindow))
+        let pointer = window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
+        area.updatePointer(at: pointer)
         let point = clamped(convert(event.locationInWindow, from: nil))
         start = point
         pressedTarget = area.smartHighlight?.target
@@ -468,6 +560,7 @@ private final class SelectionCanvas: NSView {
             startGuides = event.modifierFlags.contains(.option) ? CaptureGuides()
                 : SmartCaptureGeometry.anchorGuides(at: point, in: bounds, edges: area.snapEdges(on: self))
             needsDisplay = true
+            area.updateRecordingHold(for: pressedTarget, at: pointer)
         } else {
             area.beginDrag(on: displayID)
         }
@@ -477,12 +570,18 @@ private final class SelectionCanvas: NSView {
         guard let area else { return }
         guard let start else { area.updatePointer(); return }
         let location = convert(event.locationInWindow, from: nil)
+        let pointer = window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
         if area.dragDisplay == nil {
-            guard SmartCaptureGeometry.startsDrag(from: start, to: location) else { return }
+            guard SmartCaptureGeometry.startsDrag(from: start, to: location) else {
+                area.updateRecordingHold(for: pressedTarget, at: pointer)
+                return
+            }
+            area.cancelRecordingHold()
             area.beginDrag(on: displayID)
         }
         dragLocation = clamped(location)
         refreshDrag(bypassingSnap: event.modifierFlags.contains(.option))
+        area.updateRecordingHold(for: selectedRegionTarget, at: pointer)
     }
 
     fileprivate func refreshDrag(bypassingSnap bypass: Bool? = nil) {
@@ -516,6 +615,7 @@ private final class SelectionCanvas: NSView {
         let pointer = window?.convertPoint(toScreen: event.locationInWindow)
         guard start != nil else { return }
         mouseDragged(with: event)
+        area.cancelRecordingHold()
         start = nil
         dragLocation = nil
         startGuides = CaptureGuides()
@@ -526,8 +626,8 @@ private final class SelectionCanvas: NSView {
             area.updatePointer(at: pointer)
             needsDisplay = true
             if let clickedTarget, clickedTarget == area.smartHighlight?.target { area.finish(clickedTarget) }
-        } else if let selection, selection.width >= 1, selection.height >= 1 {
-            area.finish(.region(displayID, selection))
+        } else if let selectedRegionTarget {
+            area.finish(selectedRegionTarget)
         } else {
             selection = nil
             area.endDrag()
@@ -549,7 +649,7 @@ private final class SelectionCanvas: NSView {
             border.stroke()
         }
         if area.pointerDisplay == displayID, area.dragDisplay == nil {
-            let message = area.isRecording ? "Drag to record · Esc to cancel" : "Drag to capture · Esc to cancel"
+            let message = area.recordsSelection ? "Drag to record · Esc to cancel" : "Drag to capture · Esc to cancel"
             let text = NSAttributedString(string: message, attributes: [
                 .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 13, weight: .medium)
             ])
@@ -572,7 +672,11 @@ private final class SelectionCanvas: NSView {
             let aligned = backingAlignedRect(outline, options: .alignAllEdgesNearest)
             let border = NSBezierPath(rect: aligned.insetBy(dx: pixel / 2, dy: pixel / 2))
             border.lineWidth = pixel
-            NSColor.white.withAlphaComponent(target == nil ? 0.9 : 0.46).setStroke()
+            if (area.recordsSelection || area.isHoldingToRecord), target?.target.supportsRecording != false {
+                NSColor.systemRed.withAlphaComponent(0.9).setStroke()
+            } else {
+                NSColor.white.withAlphaComponent(target == nil ? 0.9 : 0.46).setStroke()
+            }
             border.stroke()
         }
 
@@ -584,13 +688,25 @@ private final class SelectionCanvas: NSView {
                 horizontal: target.edges.contains(.top) ? outline.minY : target.edges.contains(.bottom) ? outline.maxY : nil
             ))
         }
-        guard area.dragDisplay == nil else { return }
-        drawDisplayCorner(active: target?.target == .display(displayID))
-        if area.pointerDisplay == displayID, target == nil { drawSmartHint() }
+        if area.dragDisplay == nil { drawDisplayCorner(active: target?.target == .display(displayID)) }
+        guard (area.dragDisplay ?? area.pointerDisplay) == displayID else { return }
+        if area.recordsSelection {
+            let shortcut = area.recordShortcutEnabled ? " · R to switch back" : ""
+            drawSmartHint("Record mode · Select an area or window\(shortcut) · Esc to cancel")
+        } else if area.isHoldingToRecord {
+            drawSmartHint("Hold still to record · Release for screenshot")
+        } else if area.dragDisplay == nil {
+            if area.recordShortcutEnabled {
+                let action = target == nil ? "Hover an edge or drag" : "Click or drag"
+                drawSmartHint("\(action) · R to record · Esc to cancel")
+            } else if target == nil {
+                drawSmartHint("Hover an edge or drag · Esc to cancel")
+            }
+        }
     }
 
-    private func drawSmartHint() {
-        let text = NSAttributedString(string: "Hover an edge or drag · Esc to cancel", attributes: [
+    private func drawSmartHint(_ message: String) {
+        let text = NSAttributedString(string: message, attributes: [
             .foregroundColor: NSColor.white.withAlphaComponent(0.92),
             .font: NSFont.systemFont(ofSize: 11, weight: .medium)
         ])
