@@ -119,9 +119,7 @@ final class GlobalShortcuts: NSObject, ObservableObject {
         } else {
             shortcuts[.area] = .quickCapture
         }
-        for mode in CaptureMode.allCases {
-            if let shortcut = shortcuts[mode] { register(shortcut, for: mode) }
-        }
+        registerAll()
         NotificationCenter.default.addObserver(self, selector: #selector(layoutChanged),
                                                name: NSTextInputContext.keyboardSelectionDidChangeNotification, object: nil)
     }
@@ -133,6 +131,17 @@ final class GlobalShortcuts: NSObject, ObservableObject {
     }
 
     @objc private func layoutChanged() { objectWillChange.send() }
+
+    func registerAll() {
+        for mode in CaptureMode.allCases where registrations[mode] == nil {
+            if let shortcut = shortcuts[mode], register(shortcut, for: mode) { errors[mode] = nil }
+        }
+    }
+
+    func unregisterAll() {
+        for value in registrations.values { UnregisterEventHotKey(value.ref) }
+        registrations.removeAll()
+    }
 
     func registeredShortcut(for mode: CaptureMode) -> CaptureShortcut? {
         guard registrations[mode] != nil else { return nil }

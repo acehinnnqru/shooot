@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
 	<key>NSScreenCaptureUsageDescription</key>
-	<string>Shooot needs access to capture screenshots you request.</string>
+	<string>Shooot needs access to take screenshots and record screen areas you select.</string>
 </dict>
 </plist>

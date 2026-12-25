@@ -1,10 +1,10 @@
 # Shooot
 
-Shooot is a macOS menu bar screenshot app. Press **⌃⇧4** and drag to capture an area, then paste the image with **⌘V**. Press **Esc** to cancel.
+Shooot is a macOS menu bar app for screenshots and area recordings. Press **⌃⇧4** and drag to capture an area, then paste the image with **⌘V**. Press **Esc** to cancel.
 
 ## Run
 
-Open `Shooot.xcodeproj` in Xcode, select the **Shooot** scheme and **My Mac**, then press **⌘R**. The app requires macOS 14 or later.
+Open `Shooot.xcodeproj` in Xcode, select the **Shooot** scheme and **My Mac**, then press **⌘R**. The app requires macOS 26 or later.
 
 Click the viewfinder in the menu bar to capture an area, the display under the pointer, all displays, or the focused window. All-display captures preserve the desktop arrangement in one image. The focused-window command captures the active app’s front document or modal dialog.
 
@@ -12,7 +12,13 @@ Choose **Smart Capture…** to freeze the display while picking a target. Move n
 
 In Smart Capture, press near one corner and drag to the opposite corner to snap all four edges. Hover guides disappear when you press and lock the starting point. As you drag, guides appear along the moving edges when they snap. Hold **Option** while dragging to place the selection freely, or hold it as you press to set a free starting point.
 
-On first capture, follow macOS’s screen recording prompt. When access is missing, Shooot opens **System Settings → Privacy & Security → Screen & System Audio Recording** and shows a draggable app icon. Drop the icon in the list or add the app with **+**, then turn on access and reopen Shooot if prompted. Xcode runs **Shooot Debug** (`com.acehinnnqru.Shooot.Debug`). The release build is **Shooot** (`com.acehinnnqru.Shooot`). Each has its own permission and preferences.
+When screen recording access is missing, Shooot shows a permission panel. Click **Open System Settings**, then drag the app icon into **Screen & System Audio Recording** or add the app with **+**. Turn on access and click **Quit & Reopen** in the panel. Xcode runs **Shooot Debug** (`com.acehinnnqru.Shooot.Debug`). The release build is **Shooot** (`com.acehinnnqru.Shooot`). Each has its own permission and preferences.
+
+## Record an area
+
+Choose **Record Area** in the menu bar and drag a rectangle to start a silent recording. Choose **Stop Recording** to open the preview. Scrub to a playback position, play the video, or use **Clip** to trim it before copying or saving.
+
+**Copy** copies the MP4. Open its menu to **Copy as GIF**. **Save** writes an MP4 to the same folder as screenshots and asks you to choose a folder the first time if needed.
 
 ## Settings
 
@@ -24,4 +30,4 @@ Crop the screenshot or mark it up with the pen, shape, and text tools. Pinch to 
 
 **Pin** opens the result as a floating image. Drag the image to move it or drag a corner to resize. Hover to reveal the close button and the current opacity. Click the percentage to turn it into a slider. Release the slider to return to the updated percentage, or use the right-click menu to set opacity.
 
-**Save to Folder** starts off. Choose a folder and enable the switch to save PNG files automatically. Turning the switch off preserves the destination for next time.
+**Automatically Save Screenshots** starts off. Choose a folder and enable the switch to save PNG files automatically. The same folder is used when you save a recording from its preview.

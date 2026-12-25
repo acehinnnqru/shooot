@@ -5,11 +5,13 @@ import SwiftUI
 final class ScreenRecordingPermissionController {
     private let displayName: String
     private let appURL: URL
+    private let reopen: () -> Void
     private var panel: NSPanel?
 
-    init(displayName: String, appURL: URL = Bundle.main.bundleURL) {
+    init(displayName: String, appURL: URL = Bundle.main.bundleURL, reopen: @escaping () -> Void) {
         self.displayName = displayName
         self.appURL = appURL
+        self.reopen = reopen
     }
 
     func show(on screen: NSScreen?) {
@@ -27,7 +29,6 @@ final class ScreenRecordingPermissionController {
         }
         NSApp.activate()
         window.makeKeyAndOrderFront(nil)
-        Self.openSystemSettings()
     }
 
     func dismiss() { panel?.close() }
@@ -35,7 +36,7 @@ final class ScreenRecordingPermissionController {
     private func makePanel() -> NSPanel {
         let icon = NSWorkspace.shared.icon(forFile: appURL.path)
         let content = NSHostingView(rootView: PermissionGuide(displayName: displayName, appURL: appURL, icon: icon,
-                                                            openSettings: Self.openSystemSettings))
+                                                            openSettings: Self.openSystemSettings, reopen: reopen))
         let window = NSPanel(contentRect: NSRect(origin: .zero, size: content.fittingSize),
                              styleMask: [.titled, .closable, .utilityWindow], backing: .buffered, defer: false)
         window.title = "Screen Recording Permission"
@@ -58,6 +59,7 @@ private struct PermissionGuide: View {
     let appURL: URL
     let icon: NSImage
     let openSettings: () -> Void
+    let reopen: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -77,7 +79,7 @@ private struct PermissionGuide: View {
             .accessibilityLabel(displayName)
             .accessibilityHint("Drag this app to System Settings. Use Show in Finder for another way to locate it.")
 
-            Text("Turn on access for \(displayName). Quit and reopen the app if prompted.")
+            Text("Turn on access for \(displayName), then quit and reopen the app.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
@@ -86,10 +88,11 @@ private struct PermissionGuide: View {
                 Spacer(minLength: 8)
                 Button("Open System Settings", action: openSettings)
                     .keyboardShortcut(.defaultAction)
+                Button("Quit & Reopen", action: reopen)
             }
         }
         .padding(18)
-        .frame(width: 350)
+        .frame(width: 450)
     }
 }
 

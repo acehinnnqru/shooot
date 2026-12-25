@@ -171,13 +171,14 @@ struct ContentView: View {
                     .labelsHidden().toggleStyle(.switch)
                     .help("Press Esc in the screenshot editor to copy your edits and close the window.")
             }
-            controlRow("Save to Folder") {
-                Toggle("Save to Folder", isOn: Binding(get: { preferences.saveToFolder }, set: preferences.setSave))
+            controlRow("Automatically Save Screenshots") {
+                Toggle("Automatically Save Screenshots", isOn: Binding(get: { preferences.saveToFolder }, set: preferences.setSave))
                     .labelsHidden().toggleStyle(.switch)
             }
-            controlRow(preferences.folderName ?? "No folder selected", secondary: true) {
+            controlRow(preferences.folderName ?? "No save folder selected", secondary: true) {
                 Button("Choose…") { _ = preferences.chooseFolder() }
                     .buttonStyle(SettingsButtonStyle()).accessibilityLabel("Choose save folder")
+                    .help("Choose the default folder for screenshots and recordings.")
             }
         }
         .padding(12)

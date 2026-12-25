@@ -166,6 +166,7 @@ final class AreaSelection: NSObject {
     typealias AnalysisProvider = @MainActor (CGDirectDisplayID) async -> DisplayAnalysis
 
     private let windows: [SCWindow]
+    fileprivate let isRecording: Bool
     private let snapshots: [CGDirectDisplayID: CGImage]
     private let analysisProvider: AnalysisProvider?
     private var analyses: [CGDirectDisplayID: DisplayAnalysis] = [:]
@@ -178,15 +179,18 @@ final class AreaSelection: NSObject {
     fileprivate private(set) var smartHighlight: SmartHighlight?
     fileprivate var isSmart: Bool { analysisProvider != nil }
 
-    private init(windows: [SCWindow], snapshots: [CGDirectDisplayID: CGImage], analysisProvider: AnalysisProvider?) {
+    private init(windows: [SCWindow], snapshots: [CGDirectDisplayID: CGImage],
+                 analysisProvider: AnalysisProvider?, isRecording: Bool) {
+        self.isRecording = isRecording
         self.windows = windows
         self.snapshots = snapshots
         self.analysisProvider = analysisProvider
     }
 
     static func select(windows: [SCWindow] = [], snapshots: [CGDirectDisplayID: CGImage] = [:],
-                       analysisProvider: AnalysisProvider? = nil) async -> SelectionTarget? {
-        let selection = AreaSelection(windows: windows, snapshots: snapshots, analysisProvider: analysisProvider)
+                       analysisProvider: AnalysisProvider? = nil, isRecording: Bool = false) async -> SelectionTarget? {
+        let selection = AreaSelection(windows: windows, snapshots: snapshots,
+                                      analysisProvider: analysisProvider, isRecording: isRecording)
         return await withTaskCancellationHandler {
             await selection.run()
         } onCancel: {
@@ -369,6 +373,43 @@ private final class SelectionPanel: NSPanel {
     override var canBecomeMain: Bool { false }
 }
 
+@MainActor
+final class RecordingAreaOverlay: NSPanel {
+    init(screen: NSScreen, region: CGRect) {
+        super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
+                   backing: .buffered, defer: false)
+        setFrame(screen.frame, display: false)
+        level = NSWindow.Level(rawValue: NSWindow.Level.mainMenu.rawValue - 1)
+        collectionBehavior = [.canJoinAllSpaces, .canJoinAllApplications, .stationary, .ignoresCycle]
+        hidesOnDeactivate = false
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = false
+        ignoresMouseEvents = true
+        isReleasedWhenClosed = false
+        contentView = MaskView(region: region)
+    }
+
+    override var canBecomeKey: Bool { false }
+    override var canBecomeMain: Bool { false }
+
+    private final class MaskView: NSView {
+        private let region: CGRect
+
+        init(region: CGRect) {
+            self.region = region
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { nil }
+        override var isFlipped: Bool { true }
+
+        override func draw(_ dirtyRect: NSRect) {
+            drawDimMask(in: bounds, excluding: region, opacity: 0.24)
+        }
+    }
+}
+
 private final class SelectionCanvas: NSView {
     private weak var area: AreaSelection?
     let displayID: CGDirectDisplayID
@@ -500,7 +541,7 @@ private final class SelectionCanvas: NSView {
             return
         }
 
-        dimOutside(selection, opacity: 0.24)
+        drawDimMask(in: bounds, excluding: selection, opacity: 0.24)
         if let selection, !selection.isEmpty {
             let border = NSBezierPath(rect: selection.insetBy(dx: 0.5, dy: 0.5))
             border.lineWidth = 1
@@ -508,7 +549,7 @@ private final class SelectionCanvas: NSView {
             border.stroke()
         }
         if area.pointerDisplay == displayID, area.dragDisplay == nil {
-            let message = "Drag to capture · Esc to cancel"
+            let message = area.isRecording ? "Drag to record · Esc to cancel" : "Drag to capture · Esc to cancel"
             let text = NSAttributedString(string: message, attributes: [
                 .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 13, weight: .medium)
             ])
@@ -524,7 +565,7 @@ private final class SelectionCanvas: NSView {
     private func drawSmartOverlay(for area: AreaSelection) {
         let target = area.dragDisplay == nil ? area.smartHighlight : nil
         let outline = target?.frame.offsetBy(dx: -displayOrigin.x, dy: -displayOrigin.y) ?? selection
-        dimOutside(outline, opacity: outline == nil ? 0.07 : 0.14)
+        drawDimMask(in: bounds, excluding: outline, opacity: outline == nil ? 0.07 : 0.14)
 
         if let outline, outline.intersects(bounds) {
             let pixel = 1 / (window?.backingScaleFactor ?? 2)
@@ -546,16 +587,6 @@ private final class SelectionCanvas: NSView {
         guard area.dragDisplay == nil else { return }
         drawDisplayCorner(active: target?.target == .display(displayID))
         if area.pointerDisplay == displayID, target == nil { drawSmartHint() }
-    }
-
-    private func dimOutside(_ outline: CGRect?, opacity: CGFloat) {
-        let dim = NSBezierPath(rect: bounds)
-        if let highlight = outline?.intersection(bounds), !highlight.isEmpty {
-            dim.appendRect(highlight)
-            dim.windingRule = .evenOdd
-        }
-        NSColor.black.withAlphaComponent(opacity).setFill()
-        dim.fill()
     }
 
     private func drawSmartHint() {
@@ -606,4 +637,14 @@ private final class SelectionCanvas: NSView {
             icon.draw(in: iconFrame, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
         }
     }
+}
+
+private func drawDimMask(in bounds: CGRect, excluding outline: CGRect?, opacity: CGFloat) {
+    let dim = NSBezierPath(rect: bounds)
+    if let highlight = outline?.intersection(bounds), !highlight.isEmpty {
+        dim.appendRect(highlight)
+        dim.windingRule = .evenOdd
+    }
+    NSColor.black.withAlphaComponent(opacity).setFill()
+    dim.fill()
 }

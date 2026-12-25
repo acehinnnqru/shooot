@@ -91,7 +91,7 @@ final class AppPreferences: ObservableObject {
     @discardableResult
     func chooseFolder() -> Bool {
         let panel = NSOpenPanel()
-        panel.title = "Choose Screenshot Folder"
+        panel.title = "Choose Save Folder"
         panel.prompt = "Choose"
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
