@@ -16,7 +16,7 @@ When screen recording access is missing, Shooot shows a permission panel. Click 
 
 ## Record an area
 
-Choose **Record Area** in the menu bar and drag a rectangle to start a silent recording. Choose **Stop Recording** to open the preview. Use **Show Recording Preview** to bring an open preview forward again. Scrub to a playback position, play the video, or use **Clip** to trim it before copying or saving.
+Choose **Record Area** in the menu bar and drag a rectangle to start a silent recording. Choose **Stop Recording** to open the preview in **Clip** mode. Trim the video or choose **Cancel** to keep its full length, then play, copy, or save it. Use **Show Recording Preview** to bring an open preview forward again.
 
 In **Smart Capture…**, keep the mouse button down and still after drawing a region or pressing a highlighted window to begin recording. The default hold is three seconds. Press **R** on the overlay to enter recording mode, then drag a region or click a highlighted window. The **Smart Capture** settings let you turn off either trigger or adjust the hold duration.
 

@@ -242,17 +242,11 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
         })
         preview.delegate = self
         recordingPreviews.append(preview)
-        presentRecordingPreview(preview)
+        preview.present()
     }
 
     @objc private func showLatestRecordingPreview() {
-        guard let preview = recordingPreviews.last else { return }
-        presentRecordingPreview(preview)
-    }
-
-    private func presentRecordingPreview(_ preview: RecordingPreview) {
-        preview.orderFrontRegardless()
-        preview.makeKeyAndOrderFront(nil)
+        recordingPreviews.last?.present()
     }
 
     func windowWillClose(_ notification: Notification) {

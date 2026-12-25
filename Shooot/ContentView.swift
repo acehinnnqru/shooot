@@ -54,25 +54,22 @@ struct ContentView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
+            PanelHeader {
                 HStack(spacing: 10) {
-                    Image(systemName: "gearshape").foregroundStyle(.secondary).frame(width: 20)
-                    Text("Shooot Settings").fontWeight(.medium)
-                    Spacer(minLength: 0)
-                }
-                .font(.system(size: 16))
-                .overlay { HeaderDragRegion() }
+                    HStack(spacing: 10) {
+                        Image(systemName: "gearshape").foregroundStyle(.secondary).frame(width: 20)
+                        Text("Shooot Settings").fontWeight(.medium)
+                        Spacer(minLength: 0)
+                    }
+                    .font(.system(size: 16))
+                    .frame(maxHeight: .infinity)
+                    .overlay { HeaderDragRegion() }
 
-                Button(action: close) { Image(systemName: "xmark").frame(width: 14, height: 16) }
-                    .buttonStyle(SettingsButtonStyle())
-                    .keyboardShortcut("w", modifiers: .command)
-                    .accessibilityLabel("Close settings")
-                    .help("Close Settings")
+                    PanelCloseButton(title: "Close Settings", action: close)
+                }
+                .padding(.leading, 6)
+                .padding(.trailing, 2)
             }
-            .padding(.leading, 18)
-            .padding(.trailing, 14)
-            .padding(.vertical, 12)
-            Divider().opacity(0.5)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     group("Keyboard shortcuts") {
@@ -140,7 +137,7 @@ struct ContentView: View {
                     Label("Set Shortcut", systemImage: "plus").foregroundStyle(.secondary)
                 }
             }
-            .buttonStyle(SettingsButtonStyle())
+            .buttonStyle(PanelButtonStyle())
             .accessibilityLabel("Set \(mode.title) shortcut")
             .accessibilityValue(shortcuts.shortcuts[mode]?.keycaps.joined() ?? "Unassigned")
             .help("Press a shortcut, Delete to clear, or Esc to cancel.")
@@ -208,7 +205,7 @@ struct ContentView: View {
             }
             controlRow(preferences.folderName ?? "No save folder selected", secondary: true) {
                 Button("Choose…") { _ = preferences.chooseFolder() }
-                    .buttonStyle(SettingsButtonStyle()).accessibilityLabel("Choose save folder")
+                    .buttonStyle(PanelButtonStyle()).accessibilityLabel("Choose save folder")
                     .help("Choose the default folder for screenshots and recordings.")
             }
         }
@@ -229,7 +226,20 @@ struct ContentView: View {
     }
 }
 
-private struct SettingsButtonStyle: ButtonStyle {
+struct PanelCloseButton: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) { Image(systemName: "xmark").frame(width: 14, height: 16) }
+            .buttonStyle(PanelButtonStyle())
+            .keyboardShortcut("w", modifiers: .command)
+            .accessibilityLabel(title)
+            .help(title)
+    }
+}
+
+private struct PanelButtonStyle: ButtonStyle {
     @State private var hovered = false
     @Environment(\.isFocused) private var focused
 
@@ -250,18 +260,51 @@ private struct SettingsButtonStyle: ButtonStyle {
     }
 }
 
-private struct PanelMaterial: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSVisualEffectView {
-        let view = NSVisualEffectView()
-        view.material = .hudWindow
-        view.blendingMode = .behindWindow
-        view.state = .active
-        return view
+let panelHeaderHeight: CGFloat = 50
+
+struct PanelHeader<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        VStack(spacing: 0) {
+            content()
+                .padding(.horizontal, 12)
+                .frame(height: panelHeaderHeight - 1)
+            Divider().opacity(0.55)
+        }
+        .font(.system(size: 12))
+        .controlSize(.small)
     }
+}
+
+@MainActor
+func makePanelSurface(radius: CGFloat = 16) -> NSVisualEffectView {
+    let surface = NSVisualEffectView()
+    surface.material = .hudWindow
+    surface.blendingMode = .behindWindow
+    surface.state = .active
+    surface.wantsLayer = true
+    surface.layer?.cornerRadius = radius
+    surface.layer?.masksToBounds = true
+    // The window server composites the material separately from the view's layer.
+    let maskSize = NSSize(width: 2 * radius + 1, height: 2 * radius + 1)
+    let mask = NSImage(size: maskSize, flipped: false) { bounds in
+        NSColor.black.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+        return true
+    }
+    mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
+    mask.resizingMode = .stretch
+    surface.maskImage = mask
+    return surface
+}
+
+private struct PanelMaterial: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSVisualEffectView { makePanelSurface(radius: 20) }
     func updateNSView(_ nsView: NSVisualEffectView, context: Context) {}
 }
 
-private struct HeaderDragRegion: NSViewRepresentable {
+struct HeaderDragRegion: NSViewRepresentable {
     final class DragView: NSView {
         override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
         override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

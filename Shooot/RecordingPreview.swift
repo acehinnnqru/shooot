@@ -1,5 +1,6 @@
 import AppKit
 import AVKit
+import SwiftUI
 
 @MainActor
 final class RecordingPreview: NSPanel {
@@ -8,10 +9,9 @@ final class RecordingPreview: NSPanel {
     private let save: @MainActor (URL) async throws -> Void
     private let discard: @MainActor (URL) -> Void
     private let playerView = AVPlayerView()
-    private let clipButton = NSButton()
-    private let copyControl = NSSegmentedControl()
-    private let saveButton = NSButton()
-    private let status = NSTextField(labelWithString: "")
+    private let toolbarState = RecordingToolbarState()
+    private var clipReadiness: NSKeyValueObservation?
+    private var openClipOnReady = true
     private var clip: CMTimeRange?
     private var renderedClip: URL?
     private var working = false
@@ -30,8 +30,11 @@ final class RecordingPreview: NSPanel {
         let height = min(480, visible.height * 0.9)
         super.init(contentRect: NSRect(x: visible.midX - width / 2, y: visible.midY - height / 2,
                                        width: width, height: height),
-                   styleMask: [.titled, .closable, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
+                   styleMask: [.borderless, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
         title = "Recording Preview"
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
         isReleasedWhenClosed = false
         isFloatingPanel = true
         level = .floating
@@ -43,8 +46,28 @@ final class RecordingPreview: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
+    func present() {
+        orderFrontRegardless()
+        makeKeyAndOrderFront(nil)
+        guard openClipOnReady, clipReadiness == nil else { return }
+        clipReadiness = playerView.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] _, change in
+            guard change.newValue == true else { return }
+            Task { @MainActor in
+                guard let self, self.openClipOnReady, self.isVisible else { return }
+                self.beginClip()
+            }
+        }
+    }
+
     private func configureContent() {
-        let surface = NSView()
+        let surface = makePanelSurface()
+        let header = NSHostingView(rootView: RecordingToolbar(
+            state: toolbarState, clip: { [weak self] in self?.beginClip() },
+            copy: { [weak self] in self?.copyVideo() }, copyGIF: { [weak self] in self?.copyGIF() },
+            save: { [weak self] in self?.saveVideo() }, close: { [weak self] in self?.close() }
+        ))
+        header.sizingOptions = []
+        header.translatesAutoresizingMaskIntoConstraints = false
         playerView.player = AVPlayer(url: source)
         playerView.controlsStyle = .inline
         playerView.showsFullScreenToggleButton = false
@@ -53,64 +76,37 @@ final class RecordingPreview: NSPanel {
         playerView.allowsVideoFrameAnalysis = false
         playerView.translatesAutoresizingMaskIntoConstraints = false
 
-        clipButton.title = "Clip"
-        clipButton.target = self
-        clipButton.action = #selector(beginClip)
-        saveButton.title = "Save"
-        saveButton.target = self
-        saveButton.action = #selector(saveVideo)
-        clipButton.bezelStyle = .rounded
-        saveButton.bezelStyle = .rounded
-
-        copyControl.segmentCount = 2
-        copyControl.trackingMode = .momentary
-        copyControl.setLabel("Copy", forSegment: 0)
-        copyControl.setToolTip("Copy video", forSegment: 0)
-        copyControl.setToolTip("Copy options", forSegment: 1)
-        copyControl.target = self
-        copyControl.action = #selector(copySelectedSegment)
-        let menu = NSMenu()
-        menu.addItem(withTitle: "Copy Video", action: #selector(copyVideo), keyEquivalent: "").target = self
-        menu.addItem(withTitle: "Copy as GIF", action: #selector(copyGIF), keyEquivalent: "").target = self
-        copyControl.setMenu(menu, forSegment: 1)
-        copyControl.setShowsMenuIndicator(true, forSegment: 1)
-        copyControl.setWidth(22, forSegment: 1)
-
-        status.textColor = .secondaryLabelColor
-        status.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        status.setContentHuggingPriority(NSLayoutConstraint.Priority(rawValue: 1), for: .horizontal)
-        status.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        let header = NSStackView(views: [status, clipButton, copyControl, saveButton])
-        header.alignment = .centerY
-        header.spacing = 8
-        header.translatesAutoresizingMaskIntoConstraints = false
         surface.addSubview(header)
         surface.addSubview(playerView)
         NSLayoutConstraint.activate([
-            header.topAnchor.constraint(equalTo: surface.topAnchor, constant: 8),
-            header.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 12),
-            header.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -12),
-            playerView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
-            playerView.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
-            playerView.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
-            playerView.bottomAnchor.constraint(equalTo: surface.bottomAnchor),
+            header.topAnchor.constraint(equalTo: surface.topAnchor),
+            header.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
+            header.trailingAnchor.constraint(equalTo: surface.trailingAnchor),
+            header.heightAnchor.constraint(equalToConstant: panelHeaderHeight),
+            playerView.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 12),
+            playerView.leadingAnchor.constraint(equalTo: surface.leadingAnchor, constant: 12),
+            playerView.trailingAnchor.constraint(equalTo: surface.trailingAnchor, constant: -12),
+            playerView.bottomAnchor.constraint(equalTo: surface.bottomAnchor, constant: -12),
         ])
         contentView = surface
+        initialFirstResponder = playerView
     }
 
     override func close() {
         guard !closed else { return }
         closed = true
+        stopOpeningClipAutomatically()
         playerView.player?.pause()
         playerView.player = nil
         if !working { discardFiles() }
         super.close()
     }
 
-    @objc private func beginClip() {
-        guard playerView.canBeginTrimming else { return }
-        status.stringValue = ""
-        setControlsEnabled(false)
+    private func beginClip() {
+        guard !closed, toolbarState.actionsEnabled, playerView.canBeginTrimming else { return }
+        stopOpeningClipAutomatically()
+        toolbarState.status = ""
+        toolbarState.actionsEnabled = false
         playerView.beginTrimming { [weak self] result in
             Task { @MainActor in self?.finishClip(result) }
         }
@@ -118,7 +114,7 @@ final class RecordingPreview: NSPanel {
 
     private func finishClip(_ result: AVPlayerViewTrimResult) {
         guard !closed else { return }
-        setControlsEnabled(true)
+        toolbarState.actionsEnabled = true
         guard result == .okButton, let player = playerView.player, let item = player.currentItem else { return }
         let start = item.reversePlaybackEndTime.isNumeric ? item.reversePlaybackEndTime : .zero
         let end = item.forwardPlaybackEndTime.isNumeric ? item.forwardPlaybackEndTime : item.duration
@@ -132,44 +128,46 @@ final class RecordingPreview: NSPanel {
         player.seek(to: start, toleranceBefore: .zero, toleranceAfter: .zero)
     }
 
-    @objc private func copySelectedSegment() {
-        if copyControl.selectedSegment == 0 { copyVideo() }
+    private func stopOpeningClipAutomatically() {
+        openClipOnReady = false
+        clipReadiness = nil
     }
 
-    @objc private func copyVideo() {
+    private func copyVideo() {
         perform("Copying video…", success: "Copied video") { [copy] in try await copy($0, false) }
     }
 
-    @objc private func copyGIF() {
+    private func copyGIF() {
         perform("Creating GIF…", success: "Copied GIF") { [copy] in try await copy($0, true) }
     }
 
-    @objc private func saveVideo() {
+    private func saveVideo() {
         perform("Saving recording…", success: "Saved recording", action: save)
     }
 
     private func perform(_ progress: String, success: String,
                          action: @escaping @MainActor (URL) async throws -> Void) {
-        guard !working, !closed else { return }
+        guard toolbarState.actionsEnabled, !closed else { return }
+        stopOpeningClipAutomatically()
         working = true
-        setControlsEnabled(false)
-        status.stringValue = progress
+        toolbarState.actionsEnabled = false
+        toolbarState.status = progress
         Task {
             defer {
                 working = false
-                if closed { discardFiles() } else { setControlsEnabled(true) }
+                if closed { discardFiles() } else { toolbarState.actionsEnabled = true }
             }
             do {
                 guard !closed else { return }
                 let output = try await outputURL()
                 guard !closed else { return }
                 try await action(output)
-                status.stringValue = success
+                toolbarState.status = success
             } catch let error as CocoaError where error.code == .userCancelled {
-                status.stringValue = ""
+                toolbarState.status = ""
             } catch {
                 guard !closed else { return }
-                status.stringValue = ""
+                toolbarState.status = ""
                 let alert = NSAlert()
                 alert.messageText = "Could Not Export Recording"
                 alert.informativeText = error.localizedDescription
@@ -200,10 +198,54 @@ final class RecordingPreview: NSPanel {
         if let renderedClip { discard(renderedClip) }
         discard(source)
     }
+}
 
-    private func setControlsEnabled(_ enabled: Bool) {
-        clipButton.isEnabled = enabled
-        copyControl.isEnabled = enabled
-        saveButton.isEnabled = enabled
+@MainActor
+private final class RecordingToolbarState: ObservableObject {
+    @Published var status = ""
+    @Published var actionsEnabled = true
+}
+
+private struct RecordingToolbar: View {
+    @ObservedObject var state: RecordingToolbarState
+    let clip: () -> Void
+    let copy: () -> Void
+    let copyGIF: () -> Void
+    let save: () -> Void
+    let close: () -> Void
+
+    var body: some View {
+        PanelHeader {
+            HStack(spacing: 8) {
+                HStack(spacing: 8) {
+                    Text("Recording Preview")
+                        .font(.system(size: 13, weight: .medium))
+                        .fixedSize()
+                    Spacer(minLength: 0)
+                    Text(state.status).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .frame(maxHeight: .infinity)
+                .overlay { HeaderDragRegion() }
+
+                HStack(spacing: 8) {
+                    Button("Clip", action: clip)
+                    Menu {
+                        Button("Copy Video", action: copy)
+                        Button("Copy as GIF", action: copyGIF)
+                    } label: {
+                        Text("Copy")
+                    } primaryAction: {
+                        copy()
+                    }
+                    .menuStyle(.button)
+                    .buttonStyle(.bordered)
+                    Button("Save", action: save).buttonStyle(.borderedProminent)
+                }
+                .fixedSize()
+                .disabled(!state.actionsEnabled)
+
+                PanelCloseButton(title: "Close Recording Preview", action: close)
+            }
+        }
     }
 }

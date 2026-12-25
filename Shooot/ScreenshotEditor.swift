@@ -49,24 +49,7 @@ final class ScreenshotEditor: NSWindow {
     override var canBecomeMain: Bool { true }
 
     private func configureContent(displayScale: CGFloat) {
-        let surface = NSVisualEffectView()
-        surface.material = .hudWindow
-        surface.blendingMode = .behindWindow
-        surface.state = .active
-        surface.wantsLayer = true
-        let radius: CGFloat = 16
-        surface.layer?.cornerRadius = radius
-        surface.layer?.masksToBounds = true
-        // The window server composites the material separately from the view's layer.
-        let maskSize = NSSize(width: 2 * radius + 1, height: 2 * radius + 1)
-        let mask = NSImage(size: maskSize, flipped: false) { bounds in
-            NSColor.black.setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
-            return true
-        }
-        mask.capInsets = NSEdgeInsets(top: radius, left: radius, bottom: radius, right: radius)
-        mask.resizingMode = .stretch
-        surface.maskImage = mask
+        let surface = makePanelSurface()
 
         let header = NSHostingView(rootView: EditorToolbar(
             state: toolbarState, selectTool: { [weak self] in self?.selectTool($0) },
@@ -96,7 +79,7 @@ final class ScreenshotEditor: NSWindow {
         scroll.translatesAutoresizingMaskIntoConstraints = false
         surface.addSubview(scroll)
 
-        let height = header.heightAnchor.constraint(equalToConstant: 50)
+        let height = header.heightAnchor.constraint(equalToConstant: panelHeaderHeight)
         toolbarHeight = height
         NSLayoutConstraint.activate([
             header.leadingAnchor.constraint(equalTo: surface.leadingAnchor),
@@ -138,7 +121,7 @@ final class ScreenshotEditor: NSWindow {
     private func setTool(_ tool: ScreenshotTool?) {
         toolbarState.tool = tool
         canvas.changeTool(to: tool)
-        toolbarHeight?.constant = tool == nil ? 50 : 86
+        toolbarHeight?.constant = panelHeaderHeight + (tool == nil ? 0 : 36)
         refreshToolbar()
     }
 
@@ -311,39 +294,7 @@ private struct EditorToolbar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 8) {
-                        Text("Screenshot")
-                            .font(.system(size: 13, weight: .medium))
-                            .fixedSize()
-                            .frame(maxHeight: .infinity)
-                            .overlay { EditorHeaderDragRegion() }
-                        editingTools
-                        dragSpacer
-                    }
-                    HStack(spacing: 8) {
-                        editingTools
-                        dragSpacer
-                    }
-                    ScrollView(.horizontal) {
-                        editingTools
-                    }
-                    .scrollIndicators(.hidden)
-                }
-                icon("arrow.up.left.and.arrow.down.right", title: "Fit Image (⌘0)", action: fit)
-                icon("pin", title: "Pin", action: pin)
-                Button("Cancel", action: cancel)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .help("Discard edits and close (⌘W)")
-                Button("Copy", action: copy)
-                    .buttonStyle(.borderedProminent)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .help("Copy screenshot and close (⌘C)")
-            }
-            .padding(.horizontal, 12)
-            .frame(height: 49)
-            Divider().opacity(0.55)
+            PanelHeader { toolbar }
             if let tool = state.tool {
                 options(for: tool)
                     .padding(.horizontal, 12)
@@ -354,6 +305,39 @@ private struct EditorToolbar: View {
         .font(.system(size: 12))
         .controlSize(.small)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var toolbar: some View {
+        HStack(spacing: 8) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    Text("Screenshot")
+                        .font(.system(size: 13, weight: .medium))
+                        .fixedSize()
+                        .frame(maxHeight: .infinity)
+                        .overlay { HeaderDragRegion() }
+                    editingTools
+                    dragSpacer
+                }
+                HStack(spacing: 8) {
+                    editingTools
+                    dragSpacer
+                }
+                ScrollView(.horizontal) {
+                    editingTools
+                }
+                .scrollIndicators(.hidden)
+            }
+            icon("arrow.up.left.and.arrow.down.right", title: "Fit Image (⌘0)", action: fit)
+            icon("pin", title: "Pin", action: pin)
+            Button("Cancel", action: cancel)
+                .fixedSize(horizontal: true, vertical: false)
+                .help("Discard edits and close (⌘W)")
+            Button("Copy", action: copy)
+                .buttonStyle(.borderedProminent)
+                .fixedSize(horizontal: true, vertical: false)
+                .help("Copy screenshot and close (⌘C)")
+        }
     }
 
     private var editingTools: some View {
@@ -374,7 +358,7 @@ private struct EditorToolbar: View {
     }
 
     private var dragSpacer: some View {
-        Spacer(minLength: 4).frame(maxHeight: .infinity).overlay { EditorHeaderDragRegion() }
+        Spacer(minLength: 4).frame(maxHeight: .infinity).overlay { HeaderDragRegion() }
     }
 
     private func icon(_ symbol: String, title: String, selected: Bool = false,
@@ -457,16 +441,6 @@ private struct EditorIconStyle: ButtonStyle {
             .contentShape(Rectangle())
             .onHover { hovered = $0 && isEnabled }
     }
-}
-
-private struct EditorHeaderDragRegion: NSViewRepresentable {
-    final class DragView: NSView {
-        override func mouseDown(with event: NSEvent) { window?.performDrag(with: event) }
-        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    }
-
-    func makeNSView(context: Context) -> DragView { DragView() }
-    func updateNSView(_ nsView: DragView, context: Context) {}
 }
 
 private final class CenteredImageClipView: NSClipView {
