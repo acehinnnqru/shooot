@@ -1,0 +1,71 @@
+name: Upload macOS app to TestFlight
+run-name: Upload Shooot ${{ inputs.tag }} to TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to upload or retry
+        type: string
+        required: true
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      verified_commit:
+        description: Commit that passed the release checks
+        type: string
+        required: true
+    secrets:
+      APP_STORE_CERTIFICATES_BASE64:
+        required: true
+      APP_STORE_CERTIFICATES_PASSWORD:
+        required: true
+      APP_STORE_PROVISIONING_PROFILE_BASE64:
+        required: true
+      APPLE_TEAM_ID:
+        required: true
+      APPLE_API_KEY_ID:
+        required: true
+      APPLE_API_ISSUER_ID:
+        required: true
+      APPLE_API_PRIVATE_KEY:
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    runs-on: xcode-27
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ inputs.verified_commit || format('refs/tags/{0}', inputs.tag) }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the tested commit or run standalone release checks
+        env:
+          VERIFIED_COMMIT: ${{ inputs.verified_commit }}
+        run: bash .github/scripts/check.sh --release
+      - name: Archive and upload to App Store Connect
+        env:
+          APP_STORE_CERTIFICATES_BASE64: ${{ secrets.APP_STORE_CERTIFICATES_BASE64 }}
+          APP_STORE_CERTIFICATES_PASSWORD: ${{ secrets.APP_STORE_CERTIFICATES_PASSWORD }}
+          APP_STORE_PROVISIONING_PROFILE_BASE64: ${{ secrets.APP_STORE_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          bash .github/scripts/upload-testflight.sh
+          echo "Uploaded $RELEASE_TAG to App Store Connect. Check TestFlight for processing status." >> "$GITHUB_STEP_SUMMARY"

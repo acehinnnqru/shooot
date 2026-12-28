@@ -57,3 +57,7 @@ Pinch to zoom and scroll with two fingers to pan. Crop the screenshot, draw with
 Press **⌘Z** to undo or **⇧⌘Z** to redo. **Copy** copies the result and closes the editor. **Esc** does the same when you have edits, unless you turn off **Copy Edits on Esc** in Settings. **Cancel** closes the editor and discards the edits.
 
 **Pin** opens the result as a floating image. Drag a blank area to move it, hold **Option** to drag from text, or drag a corner to resize. Hover to reveal the close button and the current opacity. Click the percentage to turn it into a slider. Release the slider to return to the updated percentage, or use the right-click menu to set opacity.
+
+## Releases
+
+Use **Actions → Bump version and release** to publish signed, notarized ZIP and DMG downloads and upload the same version to TestFlight. See the [release guide](docs/RELEASING.md) for signing setup, version tags and how to retry either channel.

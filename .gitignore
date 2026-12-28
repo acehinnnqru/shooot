@@ -12,6 +12,13 @@ xcuserdata/
 *.ipa
 *.dSYM.zip
 *.dSYM
+*.xcarchive
+*.p8
+*.p12
+*.provisionprofile
+
+# Release tooling
+__pycache__/
 
 ## Playgrounds
 timeline.xctimeline
