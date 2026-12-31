@@ -14,6 +14,7 @@
 		A10000000000000000000006 /* GlobalShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* GlobalShortcuts.swift */; };
 		A10000000000000000000007 /* AppPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000007 /* AppPreferences.swift */; };
 		A10000000000000000000008 /* CaptureOutputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000008 /* CaptureOutputs.swift */; };
+		A10000000000000000000014 /* TextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* TextRecognition.swift */; };
 		A1000000000000000000000A /* ScreenshotEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000A /* ScreenshotEditor.swift */; };
 		A1000000000000000000000B /* ScreenshotEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* ScreenshotEdits.swift */; };
 		A1000000000000000000000C /* PinnedScreenshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000C /* PinnedScreenshot.swift */; };
@@ -33,6 +34,7 @@
 		B00000000000000000000017 /* RecordingPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* RecordingPreview.swift */; };
 		B00000000000000000000018 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ContentView.swift */; };
 		B00000000000000000000019 /* GlobalShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* GlobalShortcuts.swift */; };
+		B0000000000000000000001A /* TextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000014 /* TextRecognition.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -44,6 +46,7 @@
 		A20000000000000000000006 /* GlobalShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalShortcuts.swift; sourceTree = "<group>"; };
 		A20000000000000000000007 /* AppPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppPreferences.swift; sourceTree = "<group>"; };
 		A20000000000000000000008 /* CaptureOutputs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureOutputs.swift; sourceTree = "<group>"; };
+		A20000000000000000000014 /* TextRecognition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextRecognition.swift; sourceTree = "<group>"; };
 		A20000000000000000000009 /* Shooot.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Shooot.entitlements; sourceTree = "<group>"; };
 		A2000000000000000000000A /* ScreenshotEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotEditor.swift; sourceTree = "<group>"; };
 		A2000000000000000000000B /* ScreenshotEdits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotEdits.swift; sourceTree = "<group>"; };
@@ -89,6 +92,7 @@
 				A20000000000000000000006 /* GlobalShortcuts.swift */,
 				A20000000000000000000007 /* AppPreferences.swift */,
 				A20000000000000000000008 /* CaptureOutputs.swift */,
+				A20000000000000000000014 /* TextRecognition.swift */,
 				A2000000000000000000000A /* ScreenshotEditor.swift */,
 				A2000000000000000000000B /* ScreenshotEdits.swift */,
 				A2000000000000000000000C /* PinnedScreenshot.swift */,
@@ -201,6 +205,7 @@
 				A10000000000000000000006 /* GlobalShortcuts.swift in Sources */,
 				A10000000000000000000007 /* AppPreferences.swift in Sources */,
 				A10000000000000000000008 /* CaptureOutputs.swift in Sources */,
+				A10000000000000000000014 /* TextRecognition.swift in Sources */,
 				A1000000000000000000000A /* ScreenshotEditor.swift in Sources */,
 				A1000000000000000000000B /* ScreenshotEdits.swift in Sources */,
 				A1000000000000000000000C /* PinnedScreenshot.swift in Sources */,
@@ -227,6 +232,7 @@
 				B00000000000000000000017 /* RecordingPreview.swift in Sources */,
 				B00000000000000000000018 /* ContentView.swift in Sources */,
 				B00000000000000000000019 /* GlobalShortcuts.swift in Sources */,
+				B0000000000000000000001A /* TextRecognition.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

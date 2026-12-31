@@ -2,7 +2,7 @@ import AppKit
 import ScreenCaptureKit
 
 enum CaptureMode: String, CaseIterable, Identifiable {
-    case smart, area, display, allDisplays, focusedWindow
+    case smart, area, display, allDisplays, focusedWindow, copyText
 
     var id: Self { self }
 
@@ -13,6 +13,7 @@ enum CaptureMode: String, CaseIterable, Identifiable {
         case .display: return "Capture This Display"
         case .allDisplays: return "Capture All Displays"
         case .focusedWindow: return "Capture Focused Window"
+        case .copyText: return "Copy Text from Area…"
         }
     }
 
@@ -23,6 +24,7 @@ enum CaptureMode: String, CaseIterable, Identifiable {
         case .display: return "The display under the pointer."
         case .allDisplays: return "Combine the displays into one image."
         case .focusedWindow: return "The front window of the active app."
+        case .copyText: return "Drag to copy text using on-device OCR."
         }
     }
 
@@ -33,6 +35,7 @@ enum CaptureMode: String, CaseIterable, Identifiable {
         case .display: return "display"
         case .allDisplays: return "display.2"
         case .focusedWindow: return "macwindow"
+        case .copyText: return "text.viewfinder"
         }
     }
 }
@@ -98,11 +101,16 @@ enum ScreenCapture {
         let pointerDisplay = targetID == kCGNullDirectDisplay ? context.displayID : targetID
 
         switch mode {
-        case .area:
-            guard let selection = await AreaSelection.select(), case let .region(id, rect) = selection.target else {
+        case .area, .copyText:
+            // Freeze exactly what the user can read, including text on pinned screenshots.
+            let snapshots = mode == .copyText ? try await captureSnapshots(displays, excluding: []) : [:]
+            guard let selection = await AreaSelection.select(snapshots: snapshots,
+                                                             mode: mode == .copyText ? .copyText : .screenshot),
+                  case let .region(id, rect) = selection.target else {
                 return nil
             }
-            return .screenshot(try await captureRegion(rect, on: id, from: displays, excluding: ownApps))
+            return .screenshot(try await captureRegion(rect, on: id, from: displays, excluding: ownApps,
+                                                       snapshot: snapshots[id]))
         case .smart:
             let highestPickableLayer = Int(CGWindowLevelForKey(.modalPanelWindow))
             let candidates = content.windows.filter { window in

@@ -181,6 +181,18 @@ private struct SmartHighlight: Equatable {
 final class AreaSelection: NSObject {
     typealias AnalysisProvider = @MainActor (CGDirectDisplayID) async -> DisplayAnalysis
 
+    enum Mode {
+        case screenshot, recording, copyText
+
+        var hint: String {
+            switch self {
+            case .screenshot: "Drag to capture · Esc to cancel"
+            case .recording: "Drag to record · Esc to cancel"
+            case .copyText: "Drag to copy text · Esc to cancel"
+            }
+        }
+    }
+
     private let windows: [SCWindow]
     private let snapshots: [CGDirectDisplayID: CGImage]
     private let analysisProvider: AnalysisProvider?
@@ -196,27 +208,28 @@ final class AreaSelection: NSObject {
     fileprivate private(set) var pointerDisplay: CGDirectDisplayID?
     fileprivate private(set) var dragDisplay: CGDirectDisplayID?
     fileprivate private(set) var smartHighlight: SmartHighlight?
-    fileprivate private(set) var recordsSelection: Bool
+    fileprivate private(set) var mode: Mode
+    fileprivate var recordsSelection: Bool { mode == .recording }
     fileprivate var isSmart: Bool { analysisProvider != nil }
     fileprivate var isHoldingToRecord: Bool { recordingHold != nil }
 
     private init(windows: [SCWindow], snapshots: [CGDirectDisplayID: CGImage],
                  analysisProvider: AnalysisProvider?, holdToRecordDelay: TimeInterval?,
-                 recordShortcutEnabled: Bool, startsInRecordingMode: Bool) {
+                 recordShortcutEnabled: Bool, mode: Mode) {
         self.windows = windows
         self.snapshots = snapshots
         self.analysisProvider = analysisProvider
         self.holdToRecordDelay = holdToRecordDelay
         self.recordShortcutEnabled = recordShortcutEnabled
-        recordsSelection = startsInRecordingMode
+        self.mode = mode
     }
 
     static func select(windows: [SCWindow] = [], snapshots: [CGDirectDisplayID: CGImage] = [:],
                        analysisProvider: AnalysisProvider? = nil, holdToRecordDelay: TimeInterval? = nil,
-                       recordShortcutEnabled: Bool = false, startsInRecordingMode: Bool = false) async -> CaptureSelection? {
+                       recordShortcutEnabled: Bool = false, mode: Mode = .screenshot) async -> CaptureSelection? {
         let selection = AreaSelection(windows: windows, snapshots: snapshots, analysisProvider: analysisProvider,
                                       holdToRecordDelay: holdToRecordDelay, recordShortcutEnabled: recordShortcutEnabled,
-                                      startsInRecordingMode: startsInRecordingMode)
+                                      mode: mode)
         return await withTaskCancellationHandler {
             await selection.run()
         } onCancel: {
@@ -233,7 +246,7 @@ final class AreaSelection: NSObject {
             for screen in NSScreen.screens {
                 guard let id = CaptureContext.displayID(for: screen) else { continue }
                 let snapshot = snapshots[id]
-                if isSmart, snapshot == nil { continue }
+                if !snapshots.isEmpty, snapshot == nil { continue }
                 let panel = SelectionPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
                                            backing: .buffered, defer: false)
                 panel.setFrame(screen.frame, display: false)
@@ -293,7 +306,7 @@ final class AreaSelection: NSObject {
 
     fileprivate func toggleRecordingMode() {
         guard isSmart, recordShortcutEnabled else { return }
-        recordsSelection.toggle()
+        mode = recordsSelection ? .screenshot : .recording
         cancelRecordingHold()
         redraw(updatingCursors: false)
     }
@@ -670,8 +683,7 @@ private final class SelectionCanvas: NSView {
             border.stroke()
         }
         if area.pointerDisplay == displayID, area.dragDisplay == nil {
-            let message = area.recordsSelection ? "Drag to record · Esc to cancel" : "Drag to capture · Esc to cancel"
-            drawCaptureHint(message, in: bounds, atTop: true)
+            drawCaptureHint(area.mode.hint, in: bounds, atTop: true)
         }
     }
 

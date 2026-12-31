@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
+import VisionKit
 
 @MainActor
-final class ScreenshotEditor: NSWindow {
+final class ScreenshotEditor: NSWindow, ImageAnalysisOverlayViewDelegate {
     private let edits: ScreenshotEdits
     private let toolbarState = EditorToolbarState()
     private let canvas: ScreenshotCanvas
@@ -12,6 +13,8 @@ final class ScreenshotEditor: NSWindow {
     private let pinImage: (CGImage, NSScreen?) -> Void
     private var toolbarHeight: NSLayoutConstraint?
     private var forwardingEscapeToText = false
+    private var recognitionTask: Task<TextRecognition, Error>?
+    private var copyTextTask: Task<Void, Never>?
 
     init(image: CGImage, on screen: NSScreen?, copyEditsOnEscape: @escaping () -> Bool,
          copy: @escaping (CGImage) -> Bool, pin: @escaping (CGImage, NSScreen?) -> Void) {
@@ -42,7 +45,10 @@ final class ScreenshotEditor: NSWindow {
         backgroundColor = .clear
         hasShadow = true
         contentMinSize = NSSize(width: minimumWidth, height: minimumHeight)
+        acceptsMouseMovedEvents = true
         configureContent(displayScale: screen?.backingScaleFactor ?? backingScaleFactor)
+        edits.onChange = { [weak self] in self?.invalidateLiveText() }
+        updateLiveText()
     }
 
     override var canBecomeKey: Bool { true }
@@ -59,7 +65,7 @@ final class ScreenshotEditor: NSWindow {
             redo: { [weak self] in self?.restoreEdit(redo: true) },
             fit: { [weak self] in self?.scroll.fitImage() },
             cancel: { [weak self] in self?.close() },
-            copy: { [weak self] in self?.export(pin: false) },
+            copy: { [weak self] in self?.copySelectionOrImage() },
             pin: { [weak self] in self?.export(pin: true) }
         ))
         header.sizingOptions = []
@@ -97,6 +103,7 @@ final class ScreenshotEditor: NSWindow {
     }
 
     private func refreshToolbar() {
+        updateLiveText()
         if toolbarState.canUndo != edits.canUndo { toolbarState.canUndo = edits.canUndo }
         if toolbarState.canRedo != edits.canRedo { toolbarState.canRedo = edits.canRedo }
         if toolbarState.canApplyCrop != canvas.canApplyCrop { toolbarState.canApplyCrop = canvas.canApplyCrop }
@@ -123,10 +130,17 @@ final class ScreenshotEditor: NSWindow {
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         let modifiers = event.modifierFlags.intersection([.command, .shift, .control, .option])
         let key = event.charactersIgnoringModifiers?.lowercased()
+        if modifiers == [.command, .shift], key == "c" {
+            canvas.commitText()
+            canvas.finishDrag()
+            canvas.applyCrop()
+            copyText()
+            return true
+        }
         if modifiers == .command {
             switch key {
             case "c":
-                if !canvas.performTextAction(#selector(NSText.copy(_:))) { export(pin: false) }
+                if !canvas.performTextAction(#selector(NSText.copy(_:))) { copySelectionOrImage() }
                 return true
             case "x":
                 if canvas.performTextAction(#selector(NSText.cut(_:))) { return true }
@@ -134,6 +148,11 @@ final class ScreenshotEditor: NSWindow {
                 if canvas.performTextAction(#selector(NSText.paste(_:))) { return true }
             case "a":
                 if canvas.performTextAction(#selector(NSText.selectAll(_:))) { return true }
+                if let overlay = canvas.textOverlay, !overlay.isHidden {
+                    let text = overlay.text
+                    overlay.selectedRanges = [text.startIndex..<text.endIndex]
+                    return true
+                }
             case "w":
                 close()
                 return true
@@ -180,6 +199,7 @@ final class ScreenshotEditor: NSWindow {
             }
         }
         super.sendEvent(event)
+        if event.type == .mouseMoved { canvas.updateTextCursor(with: event) }
     }
 
     override func cancelOperation(_ sender: Any?) {
@@ -187,7 +207,9 @@ final class ScreenshotEditor: NSWindow {
     }
 
     private func escape() {
-        if toolbarState.tool == .crop, canvas.hasPendingCrop {
+        if let overlay = canvas.textOverlay, overlay.hasActiveTextSelection {
+            overlay.resetSelection()
+        } else if toolbarState.tool == .crop, canvas.hasPendingCrop {
             setTool(nil)
         } else if canvas.cancelDrag() {
             return
@@ -212,6 +234,78 @@ final class ScreenshotEditor: NSWindow {
             return
         }
         close()
+    }
+
+    override func close() {
+        invalidateLiveText()
+        super.close()
+    }
+
+    private func invalidateLiveText() {
+        recognitionTask?.cancel()
+        recognitionTask = nil
+        copyTextTask?.cancel()
+        canvas.textOverlay?.removeFromSuperview()
+        canvas.textOverlay = nil
+        toolbarState.hasTextSelection = false
+        toolbarState.didCopyText = false
+    }
+
+    private func updateLiveText() {
+        let enabled = canvas.canSelectText
+        if let overlay = canvas.textOverlay {
+            if !enabled, overlay.hasActiveTextSelection { overlay.resetSelection() }
+            overlay.isHidden = !enabled
+        } else if enabled, recognitionTask == nil, ImageAnalyzer.isSupported {
+            startRecognition()
+        }
+    }
+
+    // Retain the task for this revision, including empty results. Canvas refreshes are frequent.
+    private func startRecognition() {
+        recognitionTask = Task { [weak self] in
+            try Task.checkCancellation()
+            guard let image = self?.edits.render() else { throw TextRecognition.Failure.recognitionFailed }
+            let result = try await TextRecognition.recognize(in: image)
+            try Task.checkCancellation()
+            if let self {
+                canvas.textOverlay = result.installOverlay(in: canvas, delegate: self)
+                canvas.textOverlay?.isHidden = !canvas.canSelectText
+            }
+            return result
+        }
+    }
+
+    func textSelectionDidChange(_ overlayView: ImageAnalysisOverlayView) {
+        guard overlayView === canvas.textOverlay else { return }
+        toolbarState.hasTextSelection = overlayView.hasActiveTextSelection
+        toolbarState.didCopyText = false
+    }
+
+    private func copySelectionOrImage() {
+        if let overlay = canvas.textOverlay, !overlay.isHidden, overlay.hasActiveTextSelection {
+            copyText(selection: overlay.selectedText)
+        } else {
+            export(pin: false)
+        }
+    }
+
+    private func copyText(selection: String = "") {
+        if recognitionTask == nil { startRecognition() }
+        guard let recognitionTask else { return }
+        copyTextTask?.cancel()
+        let changeCount = NSPasteboard.general.changeCount
+        copyTextTask = Task { [weak self] in
+            do {
+                let result = try await recognitionTask.value
+                try result.copy(selection: selection, ifUnchangedSince: changeCount)
+                self?.toolbarState.didCopyText = true
+            } catch {
+                guard !Task.isCancelled else { return }
+                if case TextRecognition.Failure.recognitionFailed = error { self?.recognitionTask = nil }
+                self?.showOutputError(error.localizedDescription)
+            }
+        }
     }
 
     private func showOutputError(_ title: String) {
@@ -280,6 +374,8 @@ private final class EditorToolbarState: ObservableObject {
     @Published var canUndo = false
     @Published var canRedo = false
     @Published var canApplyCrop = false
+    @Published var hasTextSelection = false
+    @Published var didCopyText = false
 }
 
 private struct EditorToolbar: View {
@@ -337,10 +433,21 @@ private struct EditorToolbar: View {
             Button("Cancel", action: cancel)
                 .fixedSize(horizontal: true, vertical: false)
                 .help("Discard edits and close (⌘W)")
-            Button("Copy", action: copy)
-                .buttonStyle(.borderedProminent)
-                .fixedSize(horizontal: true, vertical: false)
-                .help("Copy screenshot and close (⌘C)")
+            Button(action: copy) {
+                if state.didCopyText {
+                    Label("Copied", systemImage: "checkmark")
+                } else {
+                    Text(state.hasTextSelection ? "Copy Text" : "Copy")
+                }
+            }
+            .buttonStyle(.borderedProminent)
+            .fixedSize(horizontal: true, vertical: false)
+            .help(state.hasTextSelection ? "Copy selected text (⌘C)" : "Copy screenshot and close (⌘C)")
+            .task(id: state.didCopyText) {
+                guard state.didCopyText else { return }
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                state.didCopyText = false
+            }
         }
     }
 
@@ -566,6 +673,8 @@ private final class ScreenshotCanvas: NSView, NSTextViewDelegate {
 
     var onChange: (() -> Void)?
     var onCropChange: (() -> Void)?
+    var textOverlay: ImageAnalysisOverlayView?
+    var canSelectText: Bool { tool == nil && drag == nil && textInput == nil }
 
     private let edits: ScreenshotEdits
     private let toolbar: EditorToolbarState
@@ -665,7 +774,31 @@ private final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         addCursorRect(bounds, cursor: cursor)
     }
 
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        guard let overlay = textOverlay, !overlay.isHidden else { return hit }
+        let local = convert(point, from: superview)
+        return isSelectableText(at: local, in: overlay) ? hit : self
+    }
+
+    private func isSelectableText(at point: NSPoint, in overlay: ImageAnalysisOverlayView) -> Bool {
+        guard overlay.hasText(at: overlay.convert(point, from: self)) else { return false }
+        // Leave text annotations and numbered markers available for editing.
+        let original = CGPoint(x: point.x + edits.crop.minX, y: point.y + edits.crop.minY)
+        return movableAnnotation(at: original) == nil
+    }
+
+    func updateTextCursor(with event: NSEvent) {
+        guard let overlay = textOverlay, !overlay.isHidden else { return }
+        let point = convert(event.locationInWindow, from: nil)
+        guard visibleRect.contains(point) else { return }
+        (isSelectableText(at: point, in: overlay) ? NSCursor.iBeam : .arrow).set()
+    }
+
     override func mouseDown(with event: NSEvent) {
+        if let overlay = textOverlay, !overlay.isHidden,
+           isSelectableText(at: convert(event.locationInWindow, from: nil), in: overlay) { return }
+        textOverlay?.resetSelection()
         commitText()
         window?.makeFirstResponder(self)
         let position = imagePoint(for: event)

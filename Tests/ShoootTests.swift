@@ -416,6 +416,101 @@ final class ShoootTests: XCTestCase {
     }
 
     @MainActor
+    func testTextRecognitionCopiesVisibleLinesFromEditedScreenshot() async throws {
+        let original = try image(width: 640, rowColors: Array(repeating: [255, 255, 255, 255], count: 270))
+        let edits = ScreenshotEdits(image: original)
+        for (index, line) in ["Hidden", "文字识别与复制", "Screen Capture"].enumerated() {
+            edits.add(.text(value: line, origin: CGPoint(x: 30, y: index * 90 + 16), color: .black, fontSize: 42))
+        }
+        XCTAssertTrue(edits.applyCrop(CGRect(x: 0, y: 90, width: 640, height: 180)))
+        let screenshot = try XCTUnwrap(edits.render())
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+
+        try await TextRecognition.copyText(in: screenshot, to: board)
+
+        let text = try XCTUnwrap(board.string(forType: .string))
+        let lines = text.split(whereSeparator: \.isNewline)
+        XCTAssertGreaterThanOrEqual(lines.count, 2, text)
+        XCTAssertTrue(lines.first?.contains("文字") == true, text)
+        XCTAssertTrue(lines.last?.localizedCaseInsensitiveContains("Capture") == true, text)
+        XCTAssertFalse(text.localizedCaseInsensitiveContains("Hidden"))
+    }
+
+    @MainActor
+    func testTextRecognitionInvalidatesOnEachImageChangeIncludingUndoAndRedo() throws {
+        let original = try image(width: 4, rowColors: [[255, 255, 255, 255]])
+        let edits = ScreenshotEdits(image: original)
+        var changes = 0
+        edits.onChange = { changes += 1 }
+
+        XCTAssertFalse(edits.applyCrop(edits.crop))
+        edits.undo()
+        XCTAssertEqual(changes, 0)
+        XCTAssertTrue(edits.applyCrop(CGRect(x: 0, y: 0, width: 2, height: 1)))
+        edits.add(.text(value: "OCR", origin: .zero, color: .black, fontSize: 12))
+        edits.undo()
+        edits.redo()
+        XCTAssertEqual(changes, 4)
+    }
+
+    @MainActor
+    func testTextRecognitionCopiesSelectionOrFullPlainText() throws {
+        let result = TextRecognition(text: "文字识别\nScreen Capture", analysis: nil)
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        XCTAssertTrue(board.setData(Data(), forType: .png))
+
+        try result.copy(selection: "文字", to: board)
+        XCTAssertEqual(board.string(forType: .string), "文字")
+        XCTAssertNil(board.data(forType: .png))
+
+        try result.copy(to: board)
+        XCTAssertEqual(board.string(forType: .string), result.text)
+
+        let before = board.changeCount
+        board.clearContents()
+        XCTAssertTrue(board.setString("New copy", forType: .string))
+        XCTAssertThrowsError(try result.copy(to: board, ifUnchangedSince: before)) { error in
+            XCTAssertEqual(error as? TextRecognition.Failure, .clipboardChanged)
+        }
+        XCTAssertEqual(board.string(forType: .string), "New copy")
+    }
+
+    @MainActor
+    func testTextRecognitionLeavesClipboardUntouchedForBlankImage() async throws {
+        let blank = try image(width: 320, rowColors: Array(repeating: [255, 255, 255, 255], count: 160))
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        XCTAssertTrue(board.setString("Keep this", forType: .string))
+        let changeCount = board.changeCount
+
+        do {
+            try await TextRecognition.copyText(in: blank, to: board)
+            XCTFail("Expected no text in a blank screenshot")
+        } catch TextRecognition.Failure.noText {}
+
+        XCTAssertEqual(board.changeCount, changeCount)
+        XCTAssertEqual(board.string(forType: .string), "Keep this")
+    }
+
+    @MainActor
+    func testCancelledTextRecognitionDoesNotWriteToClipboard() async throws {
+        let image = try image(width: 8, rowColors: [[255, 255, 255, 255]])
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally() }
+        let changeCount = board.changeCount
+        let task = Task { try await TextRecognition.copyText(in: image, to: board) }
+        task.cancel()
+
+        do {
+            try await task.value
+            XCTFail("Expected text recognition to be cancelled")
+        } catch is CancellationError {}
+        XCTAssertEqual(board.changeCount, changeCount)
+    }
+
+    @MainActor
     func testSmartCaptureRecordingPreferencesDefaultAndPersistIndependently() throws {
         let domain = "ShoootTests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))

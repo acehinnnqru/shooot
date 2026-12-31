@@ -14,6 +14,16 @@ In Smart Capture, press near one corner and drag to the opposite corner to snap 
 
 When screen recording access is missing, Shooot shows a permission panel. Click **Open System Settings**, then drag the app icon into **Screen & System Audio Recording** or add the app with **+**. Turn on access and click **Quit & Reopen** in the panel. Xcode runs **Shooot Debug** (`com.acehinnnqru.Shooot.Debug`). The release build is **Shooot** (`com.acehinnnqru.Shooot`). Each has its own permission and preferences.
 
+## Copy text from screenshots
+
+On Macs with Live Text, Shooot recognizes text automatically when you open a screenshot in the editor or pin it. Move the pointer over a word, drag to select text, and press **⌘C** to copy it. Recognition runs on your Mac.
+
+In the editor, **⌘A** selects all recognized text. **Esc** or a click on empty space clears the selection. With no text selected, **⌘C** copies the screenshot and closes the editor. While a crop or markup tool is active, dragging uses that tool. Click the active tool again to resume text selection.
+
+To copy all text directly, press **⇧⌘C** in the editor or right-click a pin and choose **Copy Text**. These actions also work on Macs without Live Text.
+
+Choose **Copy Text from Area…** in the menu bar and drag over the text on the frozen screen to copy plain text without saving or previewing an image. Press **Esc** to cancel. If no text is found, the clipboard stays unchanged. You can assign a global shortcut in **Settings…**.
+
 ## Record an area
 
 Choose **Record Area** in the menu bar and drag a rectangle to start a silent recording. Choose **Stop Recording** to open the preview in **Clip** mode. Trim the video or choose **Cancel** to keep its full length, then play, copy, or save it. Use **Show Recording Preview** to bring an open preview forward again.
@@ -42,4 +52,4 @@ Pinch to zoom and scroll with two fingers to pan. Crop the screenshot, draw with
 
 Press **⌘Z** to undo or **⇧⌘Z** to redo. **Copy** copies the result and closes the editor. **Esc** does the same when you have edits, unless you turn off **Copy Edits on Esc** in Settings. **Cancel** closes the editor and discards the edits.
 
-**Pin** opens the result as a floating image. Drag the image to move it or drag a corner to resize. Hover to reveal the close button and the current opacity. Click the percentage to turn it into a slider. Release the slider to return to the updated percentage, or use the right-click menu to set opacity.
+**Pin** opens the result as a floating image. Drag a blank area to move it, hold **Option** to drag from text, or drag a corner to resize. Hover to reveal the close button and the current opacity. Click the percentage to turn it into a slider. Release the slider to return to the updated percentage, or use the right-click menu to set opacity.

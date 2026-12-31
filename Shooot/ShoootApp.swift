@@ -8,7 +8,7 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     private let preferences = AppPreferences()
     private lazy var shortcuts = GlobalShortcuts { [weak self] mode in self?.handleShortcut(mode) }
     private lazy var settings = SettingsPanelController(preferences: preferences, shortcuts: shortcuts)
-    private lazy var outputs = CaptureOutputs(preferences: preferences)
+    private lazy var outputs = CaptureOutputs(preferences: preferences) { [weak self] in self?.showFeedback($0) }
     private lazy var recordingOutputs = RecordingOutputs(preferences: preferences)
     private lazy var screenRecordingPermission = ScreenRecordingPermissionController(displayName: displayName) { [weak self] in
         self?.reopenAfterPermissionChange()
@@ -160,7 +160,7 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
 
     private func selectRecordingArea() async {
         defer { captureInProgress = false }
-        guard let selection = await AreaSelection.select(startsInRecordingMode: true) else { return }
+        guard let selection = await AreaSelection.select(mode: .recording) else { return }
         await startRecording(selection.target)
     }
 
@@ -270,6 +270,7 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
                 let outcome = try await ScreenCapture.capture(mode, context: context, holdToRecordDelay: delay,
                                                               recordShortcutEnabled: preferences.recordShortcutEnabled)
                 switch outcome {
+                case let .screenshot(result) where mode == .copyText: await outputs.copyText(in: result.image)
                 case let .screenshot(result): await outputs.deliver(result)
                 case let .recording(target): await startRecording(target)
                 case nil: break
@@ -303,6 +304,7 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
 
     private func showFeedback(_ message: String) {
         guard let button = statusItem.button else { return }
+        feedback?.close()
         let label = NSTextField(wrappingLabelWithString: message)
         label.preferredMaxLayoutWidth = 250
         let stack = NSStackView(views: [label])

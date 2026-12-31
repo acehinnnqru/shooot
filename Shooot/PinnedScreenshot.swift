@@ -1,12 +1,15 @@
 import AppKit
+import VisionKit
 
 @MainActor
 final class PinnedScreenshot: NSPanel {
     private let pinnedImage: PinnedImageView
     private var controls: PinControls?
     private var hideControlsTask: Task<Void, Never>?
+    private var recognitionTask: Task<Void, Never>?
+    private var copyTextTask: Task<Void, Never>?
 
-    init(image: CGImage, on screen: NSScreen?) {
+    init(image: CGImage, on screen: NSScreen?, copyText: @escaping @MainActor () async -> Void) {
         let screen = screen ?? NSScreen.main
         let available = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 900, height: 640)
         let width = CGFloat(image.width)
@@ -27,6 +30,7 @@ final class PinnedScreenshot: NSPanel {
         hasShadow = false
         level = .floating
         hidesOnDeactivate = false
+        becomesKeyOnlyIfNeeded = true
         collectionBehavior = [.fullScreenAuxiliary, .ignoresCycle]
         acceptsMouseMovedEvents = true
         contentView = pinnedImage
@@ -34,12 +38,34 @@ final class PinnedScreenshot: NSPanel {
         pinnedImage.onGeometryChange = { [weak self] in self?.positionControls() }
         pinnedImage.onInteraction = { [weak self] in self?.dismissOpacitySlider() }
         pinnedImage.onOpacityChange = { [weak self] in self?.controls?.setOpacity($0) }
+        pinnedImage.onCopyText = { [weak self] in
+            self?.copyTextTask?.cancel()
+            self?.copyTextTask = Task { await copyText() }
+        }
+        if ImageAnalyzer.isSupported {
+            recognitionTask = Task { [weak pinnedImage] in
+                guard let result = try? await TextRecognition.recognize(in: image), !Task.isCancelled else { return }
+                pinnedImage?.enableSelection(result)
+            }
+        }
     }
 
-    override var canBecomeKey: Bool { false }
+    override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .control, .option])
+        if modifiers == .command, event.charactersIgnoringModifiers?.lowercased() == "c",
+           pinnedImage.hasTextSelection {
+            pinnedImage.copySelection()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     override func close() {
+        recognitionTask?.cancel()
+        copyTextTask?.cancel()
         hideControlsTask?.cancel()
         hideControls()
         super.close()
@@ -141,12 +167,15 @@ final class PinnedScreenshot: NSPanel {
 
 private final class PinnedImageView: NSView {
     private let image: NSImage
+    private var recognition: TextRecognition?
+    private var textOverlay: ImageAnalysisOverlayView?
     private var tracking: NSTrackingArea?
     private var resize: ResizeDrag?
     var onHover: ((Bool) -> Void)?
     var onGeometryChange: (() -> Void)?
     var onInteraction: (() -> Void)?
     var onOpacityChange: ((Int) -> Void)?
+    var onCopyText: (() -> Void)?
     var opacity = 100 {
         didSet {
             guard opacity != oldValue else { return }
@@ -171,6 +200,33 @@ private final class PinnedImageView: NSView {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    func enableSelection(_ result: TextRecognition) {
+        recognition = result
+        textOverlay = result.installOverlay(in: self)
+    }
+
+    var hasTextSelection: Bool { textOverlay?.hasActiveTextSelection == true }
+
+    @objc func copySelection() {
+        guard let recognition, let text = textOverlay?.selectedText, !text.isEmpty else { return }
+        do { try recognition.copy(selection: text) } catch { NSSound.beep() }
+    }
+
+    // Live Text accepts hits across its entire frame. Keep the rest of the pin draggable.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        let event = window?.currentEvent
+        let local = convert(point, from: superview)
+        guard event?.type != .rightMouseDown, corner(at: local) == nil,
+              canSelectText(at: local, modifiers: event?.modifierFlags ?? []) else { return self }
+        return hit
+    }
+
+    private func canSelectText(at point: NSPoint, modifiers: NSEvent.ModifierFlags) -> Bool {
+        guard let textOverlay, modifiers.intersection([.option, .control]).isEmpty else { return false }
+        return textOverlay.hasText(at: textOverlay.convert(point, from: self))
+    }
+
     override func mouseDown(with event: NSEvent) {
         if event.modifierFlags.contains(.control) {
             NSMenu.popUpContextMenu(pinMenu(), with: event, for: self)
@@ -182,7 +238,11 @@ private final class PinnedImageView: NSView {
         if let corner = corner(at: point) {
             resize = ResizeDrag(corner: corner, frame: window.frame, pointer: NSEvent.mouseLocation,
                                 available: window.screen?.visibleFrame)
+        } else if canSelectText(at: point, modifiers: event.modifierFlags) {
+            // VisionKit's pan gesture can forward the initial press to the image.
+            window.makeKey()
         } else {
+            textOverlay?.resetSelection()
             window.performDrag(with: event)
             onGeometryChange?()
         }
@@ -233,12 +293,24 @@ private final class PinnedImageView: NSView {
 
     private func updateCursor(with event: NSEvent) {
         let point = convert(event.locationInWindow, from: nil)
-        let cursor = corner(at: point)?.cursor ?? (bounds.contains(point) ? .openHand : .arrow)
-        cursor.set()
+        if let corner = corner(at: point) {
+            corner.cursor.set()
+        } else if canSelectText(at: point, modifiers: event.modifierFlags) {
+            NSCursor.iBeam.set()
+        } else {
+            (bounds.contains(point) ? NSCursor.openHand : .arrow).set()
+        }
     }
 
     private func pinMenu() -> NSMenu {
         let menu = NSMenu()
+        if hasTextSelection {
+            let selection = menu.addItem(withTitle: "Copy Selection", action: #selector(copySelection), keyEquivalent: "c")
+            selection.target = self
+        }
+        let copy = menu.addItem(withTitle: "Copy Text", action: #selector(copyText), keyEquivalent: "")
+        copy.target = self
+        menu.addItem(.separator())
         let opacityItem = NSMenuItem(title: "Opacity", action: nil, keyEquivalent: "")
         let levels = NSMenu()
         for value in [100, 80, 60, 40, 20] {
@@ -256,6 +328,8 @@ private final class PinnedImageView: NSView {
         menu.addItem(close)
         return menu
     }
+
+    @objc private func copyText() { onCopyText?() }
 
     @objc private func setOpacity(_ sender: NSMenuItem) {
         opacity = sender.tag

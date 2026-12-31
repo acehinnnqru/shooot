@@ -166,7 +166,10 @@ final class ScreenshotEdits {
     let image: CGImage
     private let imageBounds: CGRect
     private var revisions: [Revision]
-    private var revisionIndex = 0
+    private var revisionIndex = 0 {
+        didSet { onChange?() }
+    }
+    var onChange: (() -> Void)?
     private static let filterContext = CIContext()
     // Keep rendered regions out of undo history. Each depends only on the layers through its index.
     private var cachedEffects: [Int: CGImage] = [:]
