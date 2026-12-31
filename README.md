@@ -22,6 +22,8 @@ In **Smart Capture…**, keep the mouse button down and still after drawing a re
 
 **Copy** copies the MP4. Open its menu to **Copy as GIF**. **Save** writes an MP4 to the same folder as screenshots and asks you to choose a folder the first time if needed.
 
+If you close the preview while saving or copying, it waits for the export to finish before closing. If the export fails or you cancel, the preview stays open with your trim intact so you can try again.
+
 ## Settings
 
 Open **Settings…** from the menu bar to assign a global shortcut to each capture mode. Click a shortcut and press its replacement, or press Delete to clear it.

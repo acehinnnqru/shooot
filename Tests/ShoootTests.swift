@@ -266,6 +266,57 @@ final class ShoootTests: XCTestCase {
     }
 
     @MainActor
+    func testClosingPreviewImmediatelyAfterSaveWaitsForOutputBeforeCleanup() async throws {
+        _ = NSApplication.shared
+        let source = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp4")
+        var saved: [URL] = []
+        var discarded: [URL] = []
+        let preview = RecordingPreview(url: source, on: nil, copy: { _, _ in XCTFail() }, save: { url in
+            XCTAssertTrue(discarded.isEmpty)
+            saved.append(url)
+        }, discard: { discarded.append($0) })
+
+        let save = try XCTUnwrap(preview.saveVideo())
+        preview.close()
+        preview.close()
+        XCTAssertNil(preview.saveVideo())
+        XCTAssertTrue(discarded.isEmpty)
+        await save.value
+
+        XCTAssertEqual(saved, [source])
+        XCTAssertEqual(discarded, [source])
+        XCTAssertNil(preview.saveVideo())
+    }
+
+    @MainActor
+    func testCancellingSaveAfterCloseRequestKeepsRecordingForRetry() async throws {
+        _ = NSApplication.shared
+        let source = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp4")
+        var attempts = 0
+        var discarded: [URL] = []
+        weak var window: RecordingPreview?
+        let preview = RecordingPreview(url: source, on: nil, copy: { _, _ in XCTFail() }, save: { url in
+            XCTAssertEqual(url, source)
+            attempts += 1
+            if attempts == 1 {
+                window?.close()
+                throw CocoaError(.userCancelled)
+            }
+        }, discard: { discarded.append($0) })
+        window = preview
+
+        let first = try XCTUnwrap(preview.saveVideo())
+        await first.value
+        XCTAssertTrue(discarded.isEmpty)
+        let retry = try XCTUnwrap(preview.saveVideo())
+        await retry.value
+        XCTAssertEqual(attempts, 2)
+        XCTAssertTrue(discarded.isEmpty)
+        preview.close()
+        XCTAssertEqual(discarded, [source])
+    }
+
+    @MainActor
     func testSmartCaptureRecordingPreferencesDefaultAndPersistIndependently() throws {
         let domain = "ShoootTests." + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
