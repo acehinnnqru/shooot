@@ -30,6 +30,9 @@
 		B00000000000000000000014 /* ScreenshotEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000B /* ScreenshotEdits.swift */; };
 		B00000000000000000000015 /* ScreenEdgeDetection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000010 /* ScreenEdgeDetection.swift */; };
 		B00000000000000000000016 /* RectangleDetection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2000000000000000000000F /* RectangleDetection.swift */; };
+		B00000000000000000000017 /* RecordingPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* RecordingPreview.swift */; };
+		B00000000000000000000018 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000002 /* ContentView.swift */; };
+		B00000000000000000000019 /* GlobalShortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000006 /* GlobalShortcuts.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -221,6 +224,9 @@
 				B00000000000000000000014 /* ScreenshotEdits.swift in Sources */,
 				B00000000000000000000015 /* ScreenEdgeDetection.swift in Sources */,
 				B00000000000000000000016 /* RectangleDetection.swift in Sources */,
+				B00000000000000000000017 /* RecordingPreview.swift in Sources */,
+				B00000000000000000000018 /* ContentView.swift in Sources */,
+				B00000000000000000000019 /* GlobalShortcuts.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

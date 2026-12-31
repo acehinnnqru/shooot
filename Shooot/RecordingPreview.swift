@@ -14,8 +14,6 @@ final class RecordingPreview: NSPanel {
     private var openClipOnReady = true
     private var clip: CMTimeRange?
     private var renderedClip: URL?
-    private var working = false
-    private var closed = false
 
     init(url: URL, on screen: NSScreen?,
          copy: @escaping @MainActor (URL, Bool) async throws -> Void,
@@ -93,28 +91,42 @@ final class RecordingPreview: NSPanel {
     }
 
     override func close() {
-        guard !closed else { return }
-        closed = true
+        switch toolbarState.phase {
+        case .exporting:
+            // Rendering and writing the result must both succeed before we discard the recording.
+            toolbarState.phase = .closingAfterExport
+            toolbarState.status = "Closing after export…"
+            playerView.player?.pause()
+        case .closingAfterExport, .closed:
+            return
+        case .ready, .trimming:
+            finishClosing()
+        }
+    }
+
+    private func finishClosing() {
+        toolbarState.phase = .closed
         stopOpeningClipAutomatically()
         playerView.player?.pause()
         playerView.player = nil
-        if !working { discardFiles() }
+        if let renderedClip { discard(renderedClip) }
+        discard(source)
         super.close()
     }
 
     private func beginClip() {
-        guard !closed, toolbarState.actionsEnabled, playerView.canBeginTrimming else { return }
+        guard toolbarState.phase == .ready, playerView.canBeginTrimming else { return }
         stopOpeningClipAutomatically()
         toolbarState.status = ""
-        toolbarState.actionsEnabled = false
+        toolbarState.phase = .trimming
         playerView.beginTrimming { [weak self] result in
             Task { @MainActor in self?.finishClip(result) }
         }
     }
 
     private func finishClip(_ result: AVPlayerViewTrimResult) {
-        guard !closed else { return }
-        toolbarState.actionsEnabled = true
+        guard toolbarState.phase == .trimming else { return }
+        toolbarState.phase = .ready
         guard result == .okButton, let player = playerView.player, let item = player.currentItem else { return }
         let start = item.reversePlaybackEndTime.isNumeric ? item.reversePlaybackEndTime : .zero
         let end = item.forwardPlaybackEndTime.isNumeric ? item.forwardPlaybackEndTime : item.duration
@@ -141,38 +153,37 @@ final class RecordingPreview: NSPanel {
         perform("Creating GIF…", success: "Copied GIF") { [copy] in try await copy($0, true) }
     }
 
-    private func saveVideo() {
+    @discardableResult
+    func saveVideo() -> Task<Void, Never>? {
         perform("Saving recording…", success: "Saved recording", action: save)
     }
 
+    @discardableResult
     private func perform(_ progress: String, success: String,
-                         action: @escaping @MainActor (URL) async throws -> Void) {
-        guard toolbarState.actionsEnabled, !closed else { return }
+                         action: @escaping @MainActor (URL) async throws -> Void) -> Task<Void, Never>? {
+        guard toolbarState.phase == .ready else { return nil }
         stopOpeningClipAutomatically()
-        working = true
-        toolbarState.actionsEnabled = false
+        toolbarState.phase = .exporting
         toolbarState.status = progress
-        Task {
-            defer {
-                working = false
-                if closed { discardFiles() } else { toolbarState.actionsEnabled = true }
-            }
+        return Task {
             do {
-                guard !closed else { return }
                 let output = try await outputURL()
-                guard !closed else { return }
                 try await action(output)
+                if toolbarState.phase == .closingAfterExport {
+                    finishClosing()
+                    return
+                }
                 toolbarState.status = success
             } catch let error as CocoaError where error.code == .userCancelled {
                 toolbarState.status = ""
             } catch {
-                guard !closed else { return }
                 toolbarState.status = ""
                 let alert = NSAlert()
                 alert.messageText = "Could Not Export Recording"
                 alert.informativeText = error.localizedDescription
                 _ = await alert.beginSheetModal(for: self)
             }
+            toolbarState.phase = .ready
         }
     }
 
@@ -193,17 +204,14 @@ final class RecordingPreview: NSPanel {
             throw error
         }
     }
-
-    private func discardFiles() {
-        if let renderedClip { discard(renderedClip) }
-        discard(source)
-    }
 }
 
 @MainActor
 private final class RecordingToolbarState: ObservableObject {
+    enum Phase { case ready, trimming, exporting, closingAfterExport, closed }
+
     @Published var status = ""
-    @Published var actionsEnabled = true
+    @Published var phase = Phase.ready
 }
 
 private struct RecordingToolbar: View {
@@ -242,9 +250,10 @@ private struct RecordingToolbar: View {
                     Button("Save", action: save).buttonStyle(.borderedProminent)
                 }
                 .fixedSize()
-                .disabled(!state.actionsEnabled)
+                .disabled(state.phase != .ready)
 
                 PanelCloseButton(title: "Close Recording Preview", action: close)
+                    .disabled(state.phase == .closingAfterExport)
             }
         }
     }
