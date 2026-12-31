@@ -5,14 +5,30 @@ import UniformTypeIdentifiers
 @MainActor
 final class CaptureOutputs: NSObject, NSWindowDelegate {
     private let preferences: AppPreferences
+    private let showFeedback: (String) -> Void
     private var thumbnail: NSPanel?
     private var thumbnailTimer: Task<Void, Never>?
     private var deadline: TimeInterval?
     private var remaining: TimeInterval = 4
     private var resultWindows: Set<NSWindow> = []
 
-    init(preferences: AppPreferences) {
+    init(preferences: AppPreferences, showFeedback: @escaping (String) -> Void) {
         self.preferences = preferences
+        self.showFeedback = showFeedback
+    }
+
+    func copyText(in image: CGImage) async {
+        let progress = Task { [showFeedback] in
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+            showFeedback("Recognizing text…")
+        }
+        defer { progress.cancel() }
+        do {
+            try await TextRecognition.copyText(in: image)
+            showFeedback("Text copied to the clipboard.")
+        } catch {
+            if !Task.isCancelled { showFeedback(error.localizedDescription) }
+        }
     }
 
     func deliver(_ result: CaptureResult) async {
@@ -190,7 +206,9 @@ final class CaptureOutputs: NSObject, NSWindowDelegate {
     }
 
     private func showPin(_ image: CGImage, on screen: NSScreen?) {
-        let window = PinnedScreenshot(image: image, on: screen)
+        let window = PinnedScreenshot(image: image, on: screen) { [weak self] in
+            await self?.copyText(in: image)
+        }
         window.delegate = self
         resultWindows.insert(window)
         window.orderFrontRegardless()
