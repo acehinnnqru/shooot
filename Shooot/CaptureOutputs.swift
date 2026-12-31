@@ -73,9 +73,16 @@ final class CaptureOutputs: NSObject, NSWindowDelegate {
 
     @discardableResult
     private static func copy(_ image: CGImage) -> Bool {
+        let item = NSPasteboardItem()
+        guard let data = NSImage(cgImage: image, size: .zero).tiffRepresentation,
+              item.setData(data, forType: .tiff) else { return false }
+        if let bundleID = Bundle.main.bundleIdentifier {
+            item.setString(bundleID, forType: .init("org.nspasteboard.source"))
+        }
+
         let board = NSPasteboard.general
         board.clearContents()
-        return board.writeObjects([NSImage(cgImage: image, size: .zero)])
+        return board.writeObjects([item])
     }
 
     private nonisolated static func savePNG(_ image: CGImage, using bookmark: Data) throws -> (bookmark: Data, name: String) {
