@@ -30,8 +30,16 @@ Open **Settings…** from the menu bar to assign a global shortcut to each captu
 
 By default, a capture goes to the clipboard and appears as a thumbnail in the lower-right corner. Click the thumbnail to open the screenshot editor. Settings lets you change the corner, open the editor immediately, or turn previews off.
 
-Crop the screenshot or mark it up with the pen, shape, and text tools. Pinch to zoom and scroll with two fingers to pan. **Copy** copies the result and closes the editor. **Esc** does the same when you have edits, unless you turn off **Copy Edits on Esc** in Settings. **Cancel** closes the editor and discards the edits.
+**Automatically Save Screenshots** starts off. Choose a folder and enable the switch to save original captures as PNG files. The same folder is used when you save a recording from its preview.
+
+## Edit a screenshot
+
+Pinch to zoom and scroll with two fingers to pan. Crop the screenshot, draw with the pen, add shapes or text, or choose one of these tools.
+
+- **Mosaic** and **Blur** apply to a rectangle. Set the block size or blur radius, then drag over the area. Hold **Shift** to select a square.
+- **Arrow** points from where you press to where you release. Hold **Shift** to snap to 45° increments.
+- **Number** places a circle at each click, starting at 1. Choose a color and diameter, then click to place the next number. Drag an existing number to move it.
+
+Press **⌘Z** to undo or **⇧⌘Z** to redo. **Copy** copies the result and closes the editor. **Esc** does the same when you have edits, unless you turn off **Copy Edits on Esc** in Settings. **Cancel** closes the editor and discards the edits.
 
 **Pin** opens the result as a floating image. Drag the image to move it or drag a corner to resize. Hover to reveal the close button and the current opacity. Click the percentage to turn it into a slider. Release the slider to return to the updated percentage, or use the right-click menu to set opacity.
-
-**Automatically Save Screenshots** starts off. Choose a folder and enable the switch to save PNG files automatically. The same folder is used when you save a recording from its preview.
