@@ -266,6 +266,105 @@ final class ShoootTests: XCTestCase {
     }
 
     @MainActor
+    func testMosaicGroupsRowsIntoBlocksAtTheOriginalImageCoordinates() throws {
+        let rows: [[UInt8]] = (0..<64).map { row in
+            let gray = UInt8(row * 4)
+            return [gray, gray, gray, 255]
+        }
+        let edits = ScreenshotEdits(image: try image(width: 40, rowColors: rows))
+        edits.add(.mosaic(rect: CGRect(x: 8, y: 8, width: 16, height: 16), blockSize: 8))
+        edits.applyCrop(CGRect(x: 3, y: 5, width: 32, height: 48))
+
+        let result = try XCTUnwrap(edits.render())
+        let levels = try (3..<19).map { try pixel(result, x: 5, y: $0)[0] }
+        XCTAssertTrue((2...3).contains(Set(levels).count))
+        XCTAssertLessThan(levels[0], levels[15])
+        XCTAssertEqual(try pixel(result, x: 4, y: 12), rows[17])
+        XCTAssertEqual(try pixel(result, x: 21, y: 12), rows[17])
+        XCTAssertEqual(try pixel(result, x: 5, y: 19), rows[24])
+    }
+
+    @MainActor
+    func testBlurSoftensAnEdgeOnlyInsideTheSelectedRectangle() throws {
+        let black: [UInt8] = [0, 0, 0, 255]
+        let white: [UInt8] = [255, 255, 255, 255]
+        let rows = Array(repeating: black, count: 16) + Array(repeating: white, count: 48)
+        let edits = ScreenshotEdits(image: try image(width: 40, rowColors: rows))
+        edits.applyCrop(CGRect(x: 3, y: 5, width: 32, height: 48))
+        edits.add(.blur(rect: CGRect(x: 8, y: 8, width: 16, height: 16), radius: 4))
+
+        let result = try XCTUnwrap(edits.render())
+        let dark = try pixel(result, x: 12, y: 10)[0]
+        let light = try pixel(result, x: 12, y: 11)[0]
+        XCTAssertGreaterThan(dark, 0)
+        XCTAssertLessThan(dark, light)
+        XCTAssertLessThan(light, 255)
+        XCTAssertEqual(try pixel(result, x: 4, y: 10), black)
+        XCTAssertEqual(try pixel(result, x: 21, y: 11), white)
+    }
+
+    @MainActor
+    func testOverlappingEffectsFollowEarlierAnnotationsThroughUndoAndReplacement() throws {
+        let black: [UInt8] = [0, 0, 0, 255]
+        let original = try image(width: 48, rowColors: Array(repeating: black, count: 48))
+        let edits = ScreenshotEdits(image: original)
+        let stroke = [CGPoint(x: 4, y: 24), CGPoint(x: 44, y: 24)]
+        edits.add(.pen(points: stroke, color: .white, width: 12))
+        edits.add(.mosaic(rect: CGRect(x: 8, y: 8, width: 32, height: 32), blockSize: 32))
+        edits.add(.blur(rect: CGRect(x: 16, y: 16, width: 16, height: 16), radius: 4))
+
+        let result = try XCTUnwrap(edits.render())
+        let block = try pixel(result, x: 12, y: 12)[0]
+        XCTAssertGreaterThan(block, 0)
+        XCTAssertLessThan(block, 255)
+        XCTAssertEqual(Int(try pixel(result, x: 24, y: 24)[0]), Int(block), accuracy: 1)
+
+        edits.replaceAnnotation(at: 0, with: .pen(points: stroke, color: .black, width: 12))
+        XCTAssertEqual(try pixel(XCTUnwrap(edits.render()), x: 24, y: 24), black)
+        edits.undo()
+        XCTAssertEqual(try pixel(XCTUnwrap(edits.render()), x: 12, y: 12)[0], block)
+        edits.removeAnnotation(at: 0)
+        XCTAssertFalse(edits.canRedo)
+        XCTAssertEqual(try pixel(XCTUnwrap(edits.render()), x: 24, y: 24), black)
+    }
+
+    @MainActor
+    func testLeftwardArrowHasItsHeadAtTheDragEndpoint() throws {
+        let clear: [UInt8] = [0, 0, 0, 0]
+        let edits = ScreenshotEdits(image: try image(width: 100, rowColors: Array(repeating: clear, count: 40)))
+        edits.add(.arrow(start: CGPoint(x: 90, y: 20), end: CGPoint(x: 10, y: 20), color: .white, width: 4))
+
+        let result = try XCTUnwrap(edits.render())
+        XCTAssertEqual(try pixel(result, x: 50, y: 20)[3], 255)
+        XCTAssertTrue(try (10..<40).contains { try pixel(result, x: $0, y: 16)[3] > 0 })
+        XCTAssertFalse(try (60..<90).contains { try pixel(result, x: $0, y: 16)[3] > 0 })
+    }
+
+    @MainActor
+    func testNumberMarkersRenderDigitsAndFollowUndoHistory() throws {
+        let clear: [UInt8] = [0, 0, 0, 0]
+        let edits = ScreenshotEdits(image: try image(width: 96, rowColors: Array(repeating: clear, count: 48)))
+        XCTAssertEqual(edits.nextNumber, 1)
+        edits.add(.number(value: edits.nextNumber, center: CGPoint(x: 24, y: 24), color: .black, diameter: 40))
+        let result = try XCTUnwrap(edits.render())
+        let middle = try (10..<38).map { try pixel(result, x: $0, y: 24) }
+        XCTAssertTrue(middle.contains([0, 0, 0, 255]))
+        XCTAssertTrue(middle.contains { $0[0] > 128 })
+        XCTAssertEqual(try pixel(result, x: 2, y: 2), clear)
+
+        edits.add(.pen(points: [.zero], color: .white, width: 2))
+        XCTAssertEqual(edits.nextNumber, 2)
+        edits.add(.number(value: edits.nextNumber, center: CGPoint(x: 72, y: 24), color: .black, diameter: 40))
+        XCTAssertEqual(edits.nextNumber, 3)
+        edits.undo()
+        XCTAssertEqual(edits.nextNumber, 2)
+        edits.redo()
+        XCTAssertEqual(edits.nextNumber, 3)
+        edits.removeAnnotation(at: 0)
+        XCTAssertEqual(edits.nextNumber, 3)
+    }
+
+    @MainActor
     func testClosingPreviewImmediatelyAfterSaveWaitsForOutputBeforeCleanup() async throws {
         _ = NSApplication.shared
         let source = URL.temporaryDirectory.appending(path: "\(UUID().uuidString).mp4")
