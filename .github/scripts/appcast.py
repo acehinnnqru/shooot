@@ -13,7 +13,7 @@ import tempfile
 from xml.etree import ElementTree as ET
 
 from updates import BUNDLE_ID
-from version import CHANNELS, PROJECT, TAG, git, parse_tag, read_versions
+from version import PROJECT, TAG, git, parse_tag, read_versions
 
 
 SPARKLE = "http://www.andymatuschak.org/xml-namespaces/sparkle"
@@ -32,7 +32,7 @@ def latest_stable(releases, expected_tag):
         if entry["draft"] or entry["prerelease"] or not TAG.fullmatch(tag):
             continue
         version = parse_tag(tag)
-        if CHANNELS[version.stage] == "stable":
+        if version.stable:
             stable[version] = entry
 
     expected = parse_tag(expected_tag)

@@ -233,11 +233,11 @@ class DistributionTests(unittest.TestCase):
         self.assertNotIn("release create", log)
         self.assertLess(log.index("release upload"), log.index("release edit"))
         self.assertIn("--prerelease=false", log)
-        log = self.execute("publish-release", RELEASE_TAG="v0.1.0-alpha.1")
+        log = self.execute("publish-release", RELEASE_TAG="v0.1.0-test.1")
         self.assertIn("--draft --generate-notes", log)
         self.assertIn("--draft=false --prerelease --latest=false", log)
         for ext in ("zip", "dmg", "dmg.sig"):
-            self.assertIn(f"Shooot-v0.1.0-alpha.1-universal.{ext}", log)
+            self.assertIn(f"Shooot-v0.1.0-test.1-universal.{ext}", log)
 
 
 if __name__ == "__main__":

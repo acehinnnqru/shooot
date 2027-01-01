@@ -61,44 +61,47 @@ class VersionTests(unittest.TestCase):
                     suffix = "" if channel == "stable" else f"-{channel}.1"
                     self.assertEqual(result.release.tag, "v" + expected + suffix)
 
-    def test_complete_prerelease_cycle_keeps_base_and_increments_build(self):
+    def test_promotion_keeps_the_version_and_next_cycle_resets_test_number(self):
         source = SOURCE
         history = [record("v1.9.9", 42)]
         steps = [
-            ("alpha", "v1.9.10-alpha.1"), ("alpha", "v1.9.10-alpha.2"),
-            ("beta", "v1.9.10-beta.1"), ("beta", "v1.9.10-beta.2"),
-            ("rc", "v1.9.10-rc.1"), ("rc", "v1.9.10-rc.2"), ("stable", "v1.9.10"),
+            ("test", "v1.9.10-test.1"),
+            ("test", "v1.9.10-test.2"),
+            ("stable", "v1.9.10"),
+            ("test", "v1.9.11-test.1"),
         ]
         for build, (channel, tag) in enumerate(steps, 43):
-            # Even a major selection must not change an already open prerelease cycle.
-            source, result = bump_versions(source, "patch" if build == 43 else "major", channel, history)
+            # A major selection is ignored while testing the current version.
+            kind = "major" if build in (44, 45) else "patch"
+            source, result = bump_versions(source, kind, channel, history)
             self.assertEqual(result.release.tag, tag)
-            self.assertEqual(read_versions(source), ("1.9.10", build))
+            self.assertEqual(read_versions(source), (tag[1:].split("-")[0], build))
             self.assertEqual(check_tag(source, tag, history), result)
             history.append(result)
 
-    def test_stages_can_be_skipped(self):
-        for before, after in (("alpha", "rc"), ("alpha", "stable"), ("beta", "stable")):
-            with self.subTest(before=before, after=after):
-                prior = record(f"v1.9.9-{before}.1", 42)
-                _, result = bump_versions(SOURCE, "minor", after, [prior])
-                expected = "v1.9.9" + ("" if after == "stable" else f"-{after}.1")
-                self.assertEqual(result.release.tag, expected)
+    def test_stable_can_ship_without_test_releases(self):
+        source, first = bump_versions(SOURCE, "major", "stable", [])
+        self.assertEqual(first, record("v1.9.9", 43))
+        _, second = bump_versions(source, "minor", "stable", [first])
+        self.assertEqual(second, record("v1.10.0", 44))
 
-    def test_backward_stages_are_rejected(self):
-        for before, after in (("beta", "alpha"), ("rc", "beta"), ("rc", "alpha")):
-            with self.subTest(before=before, after=after):
-                with self.assertRaisesRegex(ValueError, "Cannot move"):
-                    bump_versions(SOURCE, "patch", after, [record(f"v1.9.9-{before}.1", 42)])
+    def test_only_test_and_stable_are_supported(self):
+        self.assertEqual(version.CHANNELS, ("test", "stable"))
+        for channel in ("alpha", "beta", "rc"):
+            with self.subTest(channel=channel):
+                with self.assertRaises(ValueError):
+                    parse_tag(f"v1.9.9-{channel}.1")
+                with self.assertRaises(ValueError):
+                    bump_versions(SOURCE, "patch", channel, [])
 
     def test_numeric_sequence_ordering(self):
-        tags = ["v1.0.0-alpha.10", "v1.0.0-rc.1", "v1.0.0", "v1.0.0-alpha.9", "v1.0.0-beta.1"]
+        tags = ["v1.0.0-test.10", "v1.0.1-test.1", "v1.0.0", "v1.0.0-test.9"]
         self.assertEqual([item.tag for item in sorted(map(parse_tag, tags))], [
-            "v1.0.0-alpha.9", "v1.0.0-alpha.10", "v1.0.0-beta.1", "v1.0.0-rc.1", "v1.0.0",
+            "v1.0.0-test.9", "v1.0.0-test.10", "v1.0.0", "v1.0.1-test.1",
         ])
 
     def test_only_version_settings_change_in_all_configurations(self):
-        updated, _ = bump_versions(SOURCE, "patch", "alpha", [record("v1.9.9", 42)])
+        updated, _ = bump_versions(SOURCE, "patch", "test", [record("v1.9.9", 42)])
         self.assertEqual(updated.replace("1.9.10", "1.9.9").replace("= 43;", "= 42;"), SOURCE)
         self.assertEqual(updated.count("MARKETING_VERSION = 1.9.10;"), 2)
         self.assertEqual(updated.count("CURRENT_PROJECT_VERSION = 43;"), 2)
@@ -107,7 +110,7 @@ class VersionTests(unittest.TestCase):
         for altered in (SOURCE.replace("1.9.9", "1.9.10"), SOURCE.replace("= 42;", "= 43;")):
             with self.subTest(source=altered):
                 with self.assertRaisesRegex(ValueError, "latest release tag"):
-                    bump_versions(altered, "patch", "alpha", [record("v1.9.9", 42)])
+                    bump_versions(altered, "patch", "test", [record("v1.9.9", 42)])
 
     def test_inconsistent_configurations_are_rejected(self):
         for setting, replacement in (("1.9.9", "1.9.8"), ("= 42;", "= 41;")):
@@ -120,28 +123,30 @@ class VersionTests(unittest.TestCase):
             with self.subTest(name=name):
                 with self.assertRaises(ValueError):
                     read_versions("\n".join(line for line in SOURCE.splitlines() if name not in line))
-        for old, new in (("1.9.9", "01.9.9"), ("1.9.9", "1.9.9-beta.1"), ("= 42;", "= 0;"), ("= 42;", "= 1.2;")):
+        for old, new in (("1.9.9", "01.9.9"), ("1.9.9", "1.9.9-test.1"), ("= 42;", "= 0;"), ("= 42;", "= 1.2;")):
             with self.subTest(new=new):
                 with self.assertRaises(ValueError):
                     read_versions(SOURCE.replace(old, new))
 
     def test_malformed_or_unsupported_tags_are_rejected(self):
-        for tag in ("1.0.0", "v01.0.0", "v1.0.0-alpha", "v1.0.0-alpha.0", "v1.0.0-beta.01",
-                    "v1.0.0-preview.1", "v1.0.0-rc.1.2", "v1.0.0-rc..1", "v1.0.0/foo", "v1.0.0;echo bad"):
+        for tag in ("1.0.0", "v01.0.0", "v1.0.0-test", "v1.0.0-test.0", "v1.0.0-test.01",
+                    "v1.0.0-preview.1", "v1.0.0-test.1.2", "v1.0.0-test..1", "v1.0.0-stable",
+                    "v1.0.0/foo", "v1.0.0;echo bad"):
             with self.subTest(tag=tag):
                 with self.assertRaises(ValueError):
                     parse_tag(tag)
 
     def test_invalid_history_is_rejected(self):
         histories = [
-            [record("v1.9.9-alpha.2", 42)],
-            [record("v1.9.9-alpha.1", 42), record("v1.9.9-alpha.3", 43)],
-            [record("v1.9.9-alpha.1", 42), record("v1.9.9-beta.2", 43)],
-            [record("v1.9.9-alpha.1", 42), record("v1.9.9-beta.1", 44)],
-            [record("v1.9.9-alpha.1", 42), record("v1.9.10-beta.1", 43)],
+            [record("v1.9.9-test.2", 42)],
+            [record("v1.9.9-test.1", 42), record("v1.9.9-test.3", 43)],
+            [record("v1.9.9-test.1", 42), record("v1.9.9", 44)],
+            [record("v1.9.9-test.1", 42), record("v1.9.10-test.1", 43)],
+            [record("v1.9.9-test.1", 42), record("v1.9.10", 43)],
             [record("v1.9.9", 42), record("v1.9.11", 43)],
-            [record("v1.9.9", 42), record("v1.9.10-alpha.2", 43)],
-            [record("v1.9.9-alpha.1", 42), record("v1.9.9-alpha.1", 43)],
+            [record("v1.9.9", 42), record("v1.9.9-test.1", 43)],
+            [record("v1.9.9", 42), record("v1.9.10-test.2", 43)],
+            [record("v1.9.9-test.1", 42), record("v1.9.9-test.1", 43)],
         ]
         for history in histories:
             with self.subTest(history=history):
@@ -149,33 +154,33 @@ class VersionTests(unittest.TestCase):
                     validate_history(history)
 
     def test_manually_created_tags_must_be_next_in_sequence(self):
-        prior = record("v1.9.9-alpha.1", 41)
-        self.assertEqual(check_tag(SOURCE, "v1.9.9-alpha.2", [prior]).build, 42)
-        for tag in ("v1.9.9-alpha.3", "v1.9.9-beta.2"):
-            with self.subTest(tag=tag):
-                with self.assertRaises(ValueError):
-                    check_tag(SOURCE, tag, [prior])
+        prior = record("v1.9.9-test.1", 41)
+        self.assertEqual(check_tag(SOURCE, "v1.9.9-test.2", [prior]).build, 42)
+        self.assertEqual(check_tag(SOURCE, "v1.9.9", [prior]).build, 42)
+        with self.assertRaises(ValueError):
+            check_tag(SOURCE, "v1.9.9-test.3", [prior])
         with self.assertRaises(ValueError):
             check_tag(SOURCE, "v2.0.0", [])
         with self.assertRaises(ValueError):
-            check_tag(SOURCE, "v1.9.9-beta.1", [record("v1.9.9-alpha.1", 42)])
+            check_tag(SOURCE, "v1.9.9", [record("v1.9.9-test.1", 42)])
 
     def test_old_existing_tag_can_be_retried_after_new_release(self):
-        older = record("v1.9.9-alpha.1", 41)
-        newer = record("v1.9.9-beta.1", 42)
+        older = record("v1.9.9-test.1", 41)
+        newer = record("v1.9.9", 42)
         self.assertEqual(check_tag(source_for(older), older.release.tag, [older, newer]), older)
         with self.assertRaises(ValueError):
             check_tag(SOURCE, older.release.tag, [older, newer])
         with self.assertRaises(ValueError):
-            check_tag(SOURCE, "v1.9.9-alpha.2", [newer])
+            check_tag(SOURCE, "v1.9.9-test.2", [older, newer])
 
     def test_tag_history_loads_committed_versions_in_numeric_order(self):
-        first = record("v1.9.9-alpha.1", 41)
-        second = record("v1.9.9-beta.1", 42)
+        first = record("v1.9.9-test.1", 41)
+        second = record("v1.9.9", 42)
+
         def fake_git(*arguments):
             if arguments[0] == "tag":
-                return "v1.9.9-beta.1\nv1.9.9-alpha.1"
-            return source_for(first if "alpha" in arguments[1] else second)
+                return "v1.9.9\nv1.9.9-test.1"
+            return source_for(first if "-test." in arguments[1] else second)
         with patch("version.git", side_effect=fake_git):
             self.assertEqual(version.load_history(version.PROJECT), [first, second])
         with patch("version.git", side_effect=["v2.0.0", SOURCE]):
@@ -183,31 +188,31 @@ class VersionTests(unittest.TestCase):
                 version.load_history(version.PROJECT)
 
     def test_release_history_must_follow_git_ancestry(self):
-        history = [record("v1.9.9-alpha.1", 41), record("v1.9.9-beta.1", 42)]
+        history = [record("v1.9.9-test.1", 41), record("v1.9.9", 42)]
         with patch("version.git") as git:
             version.verify_ancestry(history)
             self.assertEqual(git.call_args_list[0].args, (
-                "merge-base", "--is-ancestor", "refs/tags/v1.9.9-alpha.1", "refs/tags/v1.9.9-beta.1",
+                "merge-base", "--is-ancestor", "refs/tags/v1.9.9-test.1", "refs/tags/v1.9.9",
             ))
             self.assertEqual(git.call_args_list[1].args, (
-                "merge-base", "--is-ancestor", "refs/tags/v1.9.9-beta.1", "HEAD",
+                "merge-base", "--is-ancestor", "refs/tags/v1.9.9", "HEAD",
             ))
         with patch("version.git", side_effect=subprocess.CalledProcessError(1, ["git", "merge-base"])):
             with self.assertRaises(subprocess.CalledProcessError):
                 version.verify_ancestry(history)
 
-    def test_cli_emits_exact_tag_and_message_without_touching_other_settings(self):
+    def test_cli_defaults_to_test_and_emits_exact_tag_and_message(self):
         with tempfile.TemporaryDirectory(prefix="shooot-version-test-") as directory:
             project = Path(directory) / "project.pbxproj"
             output = Path(directory) / "github-output"
             project.write_text(SOURCE)
-            arguments = ["version.py", "bump", "minor", "--channel", "beta", "--project", str(project), "--github-output", str(output)]
+            arguments = ["version.py", "bump", "minor", "--project", str(project), "--github-output", str(output)]
             with patch.object(sys, "argv", arguments), patch("version.load_history", return_value=[record("v1.9.9", 42)]), patch("version.verify_ancestry"), redirect_stdout(io.StringIO()) as printed:
                 version.main()
             self.assertEqual(read_versions(project.read_text()), ("1.10.0", 43))
-            self.assertEqual(json.loads(printed.getvalue())["tag"], "v1.10.0-beta.1")
+            self.assertEqual(json.loads(printed.getvalue())["tag"], "v1.10.0-test.1")
             outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
-            self.assertEqual(outputs["message"], "chore(release): bump version to 1.10.0-beta.1")
+            self.assertEqual(outputs["message"], "chore(release): bump version to 1.10.0-test.1")
             self.assertEqual(outputs["build"], "43")
 
     def test_rejected_cli_request_does_not_write_project_or_outputs(self):
@@ -215,8 +220,8 @@ class VersionTests(unittest.TestCase):
             project = Path(directory) / "project.pbxproj"
             output = Path(directory) / "github-output"
             project.write_text(SOURCE)
-            arguments = ["version.py", "bump", "patch", "--channel", "alpha", "--project", str(project), "--github-output", str(output)]
-            with patch.object(sys, "argv", arguments), patch("version.load_history", return_value=[record("v1.9.9-rc.1", 42)]), patch("version.verify_ancestry"), redirect_stderr(io.StringIO()):
+            arguments = ["version.py", "bump", "patch", "--channel", "test", "--project", str(project), "--github-output", str(output)]
+            with patch.object(sys, "argv", arguments), patch("version.load_history", return_value=[record("v1.9.9-test.1", 41)]), patch("version.verify_ancestry"), redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit) as error:
                     version.main()
                 self.assertEqual(error.exception.code, 2)

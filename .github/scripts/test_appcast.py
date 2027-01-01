@@ -26,7 +26,8 @@ def release(tag, **overrides):
 
 class AppcastTests(unittest.TestCase):
     def test_only_published_stable_releases_qualify(self):
-        entries = [release(f"v2.0.0-{stage}.1") for stage in ("alpha", "beta", "rc")]
+        # A test tag must stay out of the feed even if GitHub marks it as stable.
+        entries = [release("v2.0.0-test.1"), release("v2.0.0-test.2", prerelease=True)]
         entries.extend([release("v2.0.0", draft=True), release("v3.0.0", prerelease=True)])
         entries.append(release("v1.0.0"))
         self.assertEqual(appcast.latest_stable(entries, "v1.0.0")[0].tag, "v1.0.0")

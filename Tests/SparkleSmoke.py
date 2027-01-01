@@ -21,6 +21,12 @@ import appcast
 from version import parse_tag
 
 
+# v0.1.0-test.2 and v0.1.0 share a marketing version. Only the build advances.
+STABLE = parse_tag("v0.1.0")
+TEST_BUILD = 3
+STABLE_BUILD = 4
+
+
 def run(*args, **options):
     subprocess.run(args, check=True, **options)
 
@@ -34,19 +40,21 @@ def build(work, identifier, number):
     run("bash", "-c", r"""
         source .github/scripts/build-direct.sh
         build_direct "$1" -quiet ARCHS="$2" PRODUCT_BUNDLE_IDENTIFIER="$3" \
-          CURRENT_PROJECT_VERSION="$4" MARKETING_VERSION="0.1.$4"
+          CURRENT_PROJECT_VERSION="$4" MARKETING_VERSION="$5"
         app="$1/DerivedData/Build/Products/Release/Shooot.app"
         # Use Xcode's chosen development identity for every nested helper.
         codesign -d --extract-certificates="$1/cert" "$app"
         identity="$(shasum -a 1 "$1/cert0" | cut -d ' ' -f 1)"
         sign_direct "$app" --sign "$identity"
         codesign --verify --deep --strict "$app"
-    """, "smoke", work, platform.machine(), identifier, str(number),
+    """, "smoke", work, platform.machine(), identifier, str(number), STABLE.version,
         env={**os.environ, "SPARKLE_PUBLIC_KEY": (work / "public").read_text()}, cwd=ROOT)
     app = work / str(number) / f"{PRODUCT}.app"
     run("ditto", derived / "Build/Products/Release" / app.name, app)
-    if info(app)["CFBundleIdentifier"] != identifier or info(app)["CFBundleVersion"] != str(number):
-        raise RuntimeError("Unexpected test bundle or build number")
+    metadata = info(app)
+    if (metadata["CFBundleIdentifier"] != identifier or metadata["CFBundleVersion"] != str(number)
+            or metadata["CFBundleShortVersionString"] != STABLE.version):
+        raise RuntimeError("Unexpected test bundle, marketing version or build number")
     return app
 
 
@@ -64,8 +72,8 @@ def exercise(app, server, expect_update):
             raise RuntimeError("Unexpected download behavior for the signed feed")
         if expect_update:
             time.sleep(8)  # Allow the installer XPC service to stage the disk image.
-        if process.poll() is not None or info(app)["CFBundleVersion"] != "1":
-            raise RuntimeError("Shooot should keep running build 1 until quit")
+        if process.poll() is not None or info(app)["CFBundleVersion"] != str(TEST_BUILD):
+            raise RuntimeError("Shooot should keep running the test build until quit")
         run("xcrun", "swift", "-", str(process.pid), info(app)["CFBundleIdentifier"], text=True, input="""
             import AppKit
             guard let pid = pid_t(CommandLine.arguments[1]),
@@ -107,8 +115,8 @@ def test_upgrade(work):
                                      input=key, text=True, cwd=ROOT).strip()
     if public != (work / "public").read_text():
         raise RuntimeError("Derived public key does not match test key")
-    installed = build(work, identifier, 1)
-    update = build(work, identifier, 2)
+    installed = build(work, identifier, TEST_BUILD)
+    update = build(work, identifier, STABLE_BUILD)
     site = work / "site"
     site.mkdir()
     run("diskutil", "image", "create", "from", "--volumeName", PRODUCT, "--format", "UDZO",
@@ -119,7 +127,7 @@ def test_upgrade(work):
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(FeedHandler, directory=site)) as server:
         server.checked, server.downloaded = Event(), Event()
         release = {"published_at": "2026-01-01T00:00:00Z"}
-        feed.write_bytes(appcast.feed(parse_tag("v0.1.2"), release, 2, signature, disk.stat().st_size,
+        feed.write_bytes(appcast.feed(STABLE, release, STABLE_BUILD, signature, disk.stat().st_size,
                                       f"http://127.0.0.1:{server.server_port}/Shooot.dmg", identifier))
         appcast.sparkle(key, feed)
         appcast.sparkle(key, "--verify", feed)
@@ -127,7 +135,7 @@ def test_upgrade(work):
         try:
             signed = feed.read_bytes()
             # Edit the signed XML itself. Sparkle ignores comments appended after the signature.
-            changed = signed.replace(b"<title>Shooot 0.1.2</title>", b"<title>Shooot 0.1.3</title>")
+            changed = signed.replace(f"<title>Shooot {STABLE.label}</title>".encode(), b"<title>Edited</title>")
             if changed == signed:
                 raise RuntimeError("Missing test release title in the signed feed")
             feed.write_bytes(changed)
@@ -139,16 +147,16 @@ def test_upgrade(work):
             server.shutdown()
 
     for _ in range(80):
-        if info(installed)["CFBundleVersion"] == "2":
+        if info(installed)["CFBundleVersion"] == str(STABLE_BUILD):
             break
         time.sleep(0.25)
     else:
-        raise RuntimeError("Build 2 was not installed on quit")
+        raise RuntimeError("Stable build was not installed on quit")
     run("codesign", "--verify", "--deep", "--strict", installed)
     binary = Path("Contents/MacOS") / PRODUCT
     if (installed / binary).read_bytes() != (update / binary).read_bytes():
         raise RuntimeError("The installed executable does not match the signed update")
-    print("PASS: Shooot upgraded from build 1 to build 2 on quit")
+    print(f"PASS: Shooot {STABLE.version} upgraded from build {TEST_BUILD} to {STABLE_BUILD} on quit")
 
 
 if __name__ == "__main__":

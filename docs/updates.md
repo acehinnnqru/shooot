@@ -43,8 +43,11 @@ before changing a key.
    then signs and verifies `appcast.xml`. Only the feed goes to GitHub Pages.
    Retrying an earlier release still selects the latest stable version.
 
-Every direct build follows the stable feed, including manually installed
-prereleases. Sparkle compares `CURRENT_PROJECT_VERSION` to the running build.
+Every GitHub download follows the stable feed, including manually installed
+`test` releases. The `-test.N` suffix only appears in the Git tag and release
+downloads. The app and the feed use the numeric build number
+(`CFBundleVersion` and `sparkle:version`) to decide whether to update.
+A stable build can therefore replace a test build with the same marketing version.
 The app requires a signed feed for its own bundle identifier and verifies
 the download before extracting it.
 
@@ -57,7 +60,8 @@ key and a loopback HTTP server. The build embeds the production HTTPS URL.
 Only the test processes receive a loopback override.
 
 A modified feed must trigger no download. A valid feed must download the DMG,
-keep the running version intact and install build 2 on normal quit. The test
+keep build 3 running and install build 4 on normal quit. Both builds use the
+marketing version `0.1.0` to exercise a test-to-stable upgrade. The test
 compares the installed executable with the signed download and verifies the
 code signature. It publishes nothing. To reuse a verified local download of
 the tools, set `SPARKLE_DIR` to its absolute directory before starting the test.

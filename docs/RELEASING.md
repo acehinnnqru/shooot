@@ -1,11 +1,10 @@
 # Releasing Shooot
 
 Run [Bump version and release](../.github/workflows/bump-version.yml) from the
-default branch after completing the setup below. The default selection creates
-`v0.1.0-alpha.1` (build 2) on a fresh repository with project version `0.1.0`
-and build 1. Every channel, including alpha, publishes downloads and uploads to
-TestFlight. Only stable releases update the [Sparkle feed](updates.md).
-For a check without publishing, run [CI](../.github/workflows/ci.yml).
+default branch after completing the setup below. Both `test` (the default) and
+`stable` publish downloads on GitHub and upload builds to TestFlight. Only stable
+releases qualify for GitHub’s **Latest** label and the [Sparkle feed](updates.md).
+To check a build without publishing, run [CI](../.github/workflows/ci.yml).
 
 ## One-time setup
 
@@ -56,18 +55,20 @@ The GitHub publication step uses the automatic `GITHUB_TOKEN`.
 
 ## Release a version
 
-Choose **Actions → Bump version and release → Run workflow**. Select `alpha`,
-`beta`, `rc` or `stable`. The first release uses the project's numeric version.
-After a stable tag, select `patch`, `minor` or `major` to start a new version.
-Within a prerelease cycle the numeric version stays fixed. Repeat a channel to
-increment its suffix or move forward, skipping stages as needed.
+Choose **Actions → Bump version and release → Run workflow**. The first release
+uses the project's current version. Starting at `0.1.0` (build 1), the default
+creates `v0.1.0-test.1` (build 2). You can also choose `stable` immediately.
+
+After a test release, choose `test` again to increment the suffix or `stable`
+to publish the same numeric version. The `patch`, `minor` or `major` selection
+only applies after a stable release.
 
 | Previous tag | Selection | Next tag |
 | --- | --- | --- |
-| `v0.1.0-alpha.1` | alpha | `v0.1.0-alpha.2` |
-| `v0.1.0-alpha.2` | beta | `v0.1.0-beta.1` |
-| `v0.1.0-beta.1` | stable | `v0.1.0` |
-| `v0.1.0` | minor, rc | `v0.2.0-rc.1` |
+| None | `stable` | `v0.1.0` |
+| `v0.1.0-test.1` | `test` | `v0.1.0-test.2` |
+| `v0.1.0-test.2` | `stable` | `v0.1.0` |
+| `v0.1.0` | `minor`, `test` | `v0.2.0-test.1` |
 
 Each bump increments `CURRENT_PROJECT_VERSION` by one. Check for previous manual
 uploads before the first release so the build number is still available. The
@@ -84,14 +85,14 @@ jobs use that exact commit to build universal apps for Apple silicon and Intel.
   Shooot and the DMG. It verifies the stapled tickets and Gatekeeper assessments
   before publishing `Shooot-<tag>-universal.zip` and `Shooot-<tag>-universal.dmg`.
   The final DMG also has a Sparkle signature in a matching `.dmg.sig` asset.
-  Prereleases stay out of Latest and the automatic update feed.
+  GitHub marks test releases as prereleases.
 - **Publish the signed update feed** refreshes GitHub Pages after the stable
   download becomes available, independently of TestFlight processing.
 - **TestFlight** [uploads the archive](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
   with the tagged build number. Check **App Store Connect → Shooot → TestFlight**
   for processing, export compliance questions and tester access. Configure automatic
-  distribution for your internal group if needed. External beta review and App Store
-  submission remain manual.
+  distribution for your internal group if needed. Submit builds for external
+  testing review and App Store review manually.
 
 ## Retry an existing tag
 
