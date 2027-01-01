@@ -19,16 +19,25 @@ jobs:
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
+      SPARKLE_DIR: ${{ github.workspace }}/.build/sparkle
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
+      - name: Prepare the pinned Sparkle framework and signing tools
+        run: bash .github/scripts/prepare-sparkle.sh
       - name: Check release tooling and run Shooot tests
         run: bash .github/scripts/check.sh
-      - name: Verify the unsigned universal archive
+      - name: Verify the universal store archive excludes Sparkle
         run: |
           xcodebuild -project Shooot.xcodeproj -scheme Shooot -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath .build/DerivedData \
             -archivePath .build/Shooot.xcarchive ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO \
             CODE_SIGNING_ALLOWED=NO archive
           python3 -B .github/scripts/verify-app.py .build/Shooot.xcarchive/Products/Applications/Shooot.app
+      - name: Verify the direct build with an ephemeral public key
+        run: |
+          export SPARKLE_PUBLIC_KEY="$(openssl rand -base64 32)"
+          bash .github/scripts/build-direct.sh .build/Direct
+          python3 -B .github/scripts/verify-app.py .build/Direct/DerivedData/Build/Products/Release/Shooot.app \
+            --direct-key "$SPARKLE_PUBLIC_KEY"

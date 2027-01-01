@@ -114,6 +114,7 @@ distribution_build() (
 verify_app() {
   distribution_stage verification
   chmod -R a+rX "$1"
-  python3 -B .github/scripts/verify-app.py "$1"
   codesign --verify --deep --strict "$1"
+  codesign -d --entitlements - --xml "$1" > "$work_directory/signed.plist"
+  python3 -B .github/scripts/verify-app.py "$@" --signed "$work_directory/signed.plist"
 }

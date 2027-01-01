@@ -22,5 +22,5 @@ else
     --title "Shooot $RELEASE_TAG" "${flags[@]}"
 fi
 asset="$RUNNER_TEMP/shooot-assets/Shooot-$RELEASE_TAG-universal"
-gh release upload "$RELEASE_TAG" "$asset.zip" "$asset.dmg" --clobber
+gh release upload "$RELEASE_TAG" "$asset.zip" "$asset.dmg" "$asset.dmg.sig" --clobber
 gh release edit "$RELEASE_TAG" --draft=false "${flags[@]}"

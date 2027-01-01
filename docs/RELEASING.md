@@ -4,7 +4,8 @@ Run [Bump version and release](../.github/workflows/bump-version.yml) from the
 default branch after completing the setup below. The default selection creates
 `v0.1.0-alpha.1` (build 2) on a fresh repository with project version `0.1.0`
 and build 1. Every channel, including alpha, publishes downloads and uploads to
-TestFlight. For a check without publishing, run [CI](../.github/workflows/ci.yml).
+TestFlight. Only stable releases update the [Sparkle feed](updates.md).
+For a check without publishing, run [CI](../.github/workflows/ci.yml).
 
 ## One-time setup
 
@@ -17,18 +18,27 @@ TestFlight. For a check without publishing, run [CI](../.github/workflows/ci.yml
 3. In Keychain Access, export the [signing certificates](https://developer.apple.com/help/account/certificates/certificates-overview/)
    **with their private keys** as two password-protected P12 files. Use the same
    Apple team for both exports and a team API key authorized to upload builds
-   and submit apps for notarization.
+   and submit apps for notarization. Record the key ID and issuer ID for the
+   [App Store Connect team key](https://developer.apple.com/help/app-store-connect/get-started/app-store-connect-api/).
+   Shooot needs no Developer ID provisioning profile for its current capabilities.
 4. For automatic version bumps, add a dedicated [SSH deploy key](https://docs.github.com/en/authentication/connecting-to-github-with-ssh/managing-deploy-keys)
    to this repository under **Settings → Deploy keys** with write access. The
    branch and tag rules must allow the key to push a version commit and tag.
    The workflow uses SSH for the atomic push. It never force-pushes.
-5. Set the following repository secrets under **Settings → Secrets and variables
-   → Actions**. Keep the files outside the checkout. On macOS, encode each binary
-   with `base64 -i /path/to/file | pbcopy` and paste it into its own secret.
+5. Choose **Settings → Pages → Source → GitHub Actions** and allow release tags
+   and the default branch to deploy to the **github-pages** environment.
+   This workflow publishes only the feed at the site root. Prepare the
+   [Shooot update signing key](updates.md#configure-the-first-release).
+6. Set the repository secrets below in **Settings → Secrets and variables
+   → Actions**. Keep credentials outside the checkout and use standard input
+   to avoid putting secrets in shell history. For example, run
+   `base64 -i /path/to/direct.p12 | gh secret set DEVELOPER_ID_CERTIFICATE_BASE64 --repo acehinnnqru/shooot`
+   from an authenticated GitHub CLI.
 
 | Secret | Value |
 | --- | --- |
 | `RELEASE_DEPLOY_KEY` | Complete private SSH key for the writable deploy key, with line breaks and no passphrase. Only the version bump uses it. |
+| `SPARKLE_PRIVATE_KEY` | Base64-encoded 32-byte Ed25519 seed from the Shooot keychain export. |
 | `APPLE_TEAM_ID` | Apple Developer team ID. |
 | `APPLE_API_KEY_ID` | App Store Connect team API key ID. |
 | `APPLE_API_ISSUER_ID` | Issuer UUID for the team API key. |
@@ -61,10 +71,11 @@ increment its suffix or move forward, skipping stages as needed.
 
 Each bump increments `CURRENT_PROJECT_VERSION` by one. Check for previous manual
 uploads before the first release so the build number is still available. The
-workflow checks the staged project change and remote branch head before pushing.
+workflow checks that the secrets are present, the staged project change matches
+the preview and the default branch is still at the validated commit before pushing.
 A manual `v*` tag push also triggers [Release macOS app](../.github/workflows/release.yml).
-Reserve that namespace for release tags with matching committed versions and
-sequential builds.
+Reserve that namespace for commits on the default branch with matching versions
+and sequential builds.
 
 Follow the separate **Release macOS app** run. It tests the tag once, then both
 jobs use that exact commit to build universal apps for Apple silicon and Intel.
@@ -72,7 +83,10 @@ jobs use that exact commit to build universal apps for Apple silicon and Intel.
 - **GitHub Release** signs and [notarizes](https://developer.apple.com/documentation/security/customizing-the-notarization-workflow)
   Shooot and the DMG. It verifies the stapled tickets and Gatekeeper assessments
   before publishing `Shooot-<tag>-universal.zip` and `Shooot-<tag>-universal.dmg`.
-  Prereleases stay out of Latest.
+  The final DMG also has a Sparkle signature in a matching `.dmg.sig` asset.
+  Prereleases stay out of Latest and the automatic update feed.
+- **Publish the signed update feed** refreshes GitHub Pages after the stable
+  download becomes available, independently of TestFlight processing.
 - **TestFlight** [uploads the archive](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/)
   with the tagged build number. Check **App Store Connect → Shooot → TestFlight**
   for processing, export compliance questions and tester access. Configure automatic
@@ -81,6 +95,10 @@ jobs use that exact commit to build universal apps for Apple silicon and Intel.
 
 ## Retry an existing tag
 
+- If the stable downloads are public but Pages failed, run
+  [Publish the signed update feed](../.github/workflows/updates.yml) on the
+  default branch with the published tag. This verifies the latest stable DMG
+  and rebuilds the feed without replacing any downloads.
 - For TestFlight alone, run [Upload macOS app to TestFlight](../.github/workflows/testflight.yml)
   on the default branch and enter the tag. Check App Store Connect first. If Apple
   already accepted the build, use a new build number for a replacement.

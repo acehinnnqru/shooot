@@ -23,6 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
   DEVELOPER_DIR: /Applications/Xcode_27.1.app/Contents/Developer
   RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
@@ -62,8 +63,21 @@ jobs:
         env:
           VERIFIED_COMMIT: ${{ needs.validate.outputs.commit }}
         run: bash .github/scripts/check.sh --release
+      - name: Prepare the pinned Sparkle framework and signing tools
+        env:
+          SPARKLE_DIR: ${{ runner.temp }}/sparkle
+        run: bash .github/scripts/prepare-sparkle.sh
+      - name: Derive the embedded update public key
+        id: sparkle
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          public_key="$(printf '%s\n' "$SPARKLE_PRIVATE_KEY" | xcrun swift .github/scripts/sparkle-public-key.swift)"
+          printf 'public_key=%s\n' "$public_key" >> "$GITHUB_OUTPUT"
       - name: Build, sign and notarize
         env:
+          SPARKLE_DIR: ${{ runner.temp }}/sparkle
+          SPARKLE_PUBLIC_KEY: ${{ steps.sparkle.outputs.public_key }}
           DEVELOPER_ID_CERTIFICATE_BASE64: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 }}
           DEVELOPER_ID_CERTIFICATE_PASSWORD: ${{ secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -71,11 +85,29 @@ jobs:
           APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}
           APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
         run: bash .github/scripts/release-macos.sh
+      - name: Sign and verify the final stapled disk image
+        env:
+          SPARKLE_DIR: ${{ runner.temp }}/sparkle
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: python3 -B .github/scripts/appcast.py "$RUNNER_TEMP/shooot-assets/Shooot-$RELEASE_TAG-universal.dmg"
       - name: Publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: bash .github/scripts/publish-release.sh
+
+  updates:
+    needs: release
+    if: ${{ !contains(inputs.tag || github.ref_name, '-') }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/updates.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
+    secrets:
+      SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
 
   testflight:
     if: ${{ !inputs.github_only }}

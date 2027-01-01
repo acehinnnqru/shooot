@@ -8,6 +8,8 @@ final class SoftwareUpdatesTests: XCTestCase {
     func testRequiresHTTPSFeedAndPublicKey() {
         XCTAssertTrue(SoftwareUpdates.isConfigured(["SUFeedURL": feed, "SUPublicEDKey": publicKey]))
         XCTAssertFalse(SoftwareUpdates.isConfigured([:]))
+        XCTAssertFalse(SoftwareUpdates.isConfigured(["SUPublicEDKey": publicKey]))
+        XCTAssertFalse(SoftwareUpdates.isConfigured(["SUFeedURL": feed]))
         for invalid in ["", "appcast.xml", "http://updates.example.org/appcast.xml", "https:///appcast.xml",
                         "https://user:password@updates.example.org/appcast.xml"] {
             XCTAssertFalse(SoftwareUpdates.isConfigured(["SUFeedURL": invalid, "SUPublicEDKey": publicKey]))
@@ -17,6 +19,7 @@ final class SoftwareUpdatesTests: XCTestCase {
         }
     }
 
+    #if SHOOOT_DIRECT
     @MainActor
     func testUnconfiguredBuildDoesNotStartSparkle() {
         let updates = SoftwareUpdates(delegate: nil)
@@ -27,4 +30,5 @@ final class SoftwareUpdatesTests: XCTestCase {
         XCTAssertFalse(updates.automaticallyChecks)
         XCTAssertFalse(updates.automaticallyInstalls)
     }
+    #endif
 }

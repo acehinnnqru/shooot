@@ -132,6 +132,7 @@ struct ContentView: View {
             } else if let error = launchAtLogin.errorMessage {
                 Text(error).font(.system(size: 11)).foregroundStyle(.orange)
             }
+            #if SHOOOT_DIRECT
             if updates.isAvailable {
                 controlRow("Automatically Check for Updates") {
                     Toggle("Automatically Check for Updates", isOn: Binding(get: { updates.automaticallyChecks },
@@ -157,6 +158,9 @@ struct ContentView: View {
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }
+            #else
+            Text("Version \(version)").font(.system(size: 11)).foregroundStyle(.secondary)
+            #endif
         }
         .padding(12)
     }

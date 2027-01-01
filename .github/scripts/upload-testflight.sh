@@ -36,7 +36,9 @@ distribution_stage archive
 archive_path="$work_directory/Shooot.xcarchive"
 distribution_build -archivePath "$archive_path" PROVISIONING_PROFILE_SPECIFIER="$profile_uuid" \
   ENABLE_APP_SANDBOX=YES OTHER_CODE_SIGN_FLAGS="--keychain \"$keychain_path\"" archive
-verify_app "$archive_path/Products/Applications/Shooot.app"
+app="$archive_path/Products/Applications/Shooot.app"
+cmp "$work_directory/profile.provisionprofile" "$app/Contents/embedded.provisionprofile"
+verify_app "$app" --profile "$work_directory/profile.plist"
 
 distribution_stage upload
 (

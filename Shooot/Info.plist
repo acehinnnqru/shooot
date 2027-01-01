@@ -6,25 +6,5 @@
 	<string>Copyright © 2026 acehinnnqru</string>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>Shooot needs access to take screenshots and record screen areas you select.</string>
-	<key>SUFeedURL</key>
-	<string>$(SPARKLE_FEED_URL)</string>
-	<key>SUPublicEDKey</key>
-	<string>$(SPARKLE_PUBLIC_ED_KEY)</string>
-	<key>SUEnableInstallerLauncherService</key>
-	<true/>
-	<key>SUEnableDownloaderService</key>
-	<true/>
-	<key>SUEnableAutomaticChecks</key>
-	<true/>
-	<key>SUAutomaticallyUpdate</key>
-	<true/>
-	<key>SUVerifyUpdateBeforeExtraction</key>
-	<true/>
-	<key>SURequireSignedFeed</key>
-	<true/>
-	<key>SURequireFeedBundleIdentifier</key>
-	<true/>
-	<key>SUAllowsPackageUpdates</key>
-	<false/>
 </dict>
 </plist>

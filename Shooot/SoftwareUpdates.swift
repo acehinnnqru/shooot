@@ -1,9 +1,21 @@
 import Combine
 import Foundation
+#if SHOOOT_DIRECT
 import Sparkle
+#endif
 
 @MainActor
-final class SoftwareUpdates: NSObject, ObservableObject, @MainActor SPUStandardUserDriverDelegate {
+final class SoftwareUpdates: NSObject, ObservableObject {
+    static func isConfigured(_ info: [String: Any]) -> Bool {
+        guard let feed = info["SUFeedURL"] as? String,
+              let url = URL(string: feed, encodingInvalidCharacters: false),
+              url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil,
+              let key = info["SUPublicEDKey"] as? String else { return false }
+        return Data(base64Encoded: key)?.count == 32
+    }
+
+    #if SHOOOT_DIRECT
     private var controller: SPUStandardUpdaterController?
     @Published private(set) var canCheckForUpdates = false
     @Published private(set) var automaticallyChecks = false
@@ -28,15 +40,6 @@ final class SoftwareUpdates: NSObject, ObservableObject, @MainActor SPUStandardU
         updater.publisher(for: \.allowsAutomaticUpdates).assign(to: &$allowsAutomaticUpdates)
     }
 
-    static func isConfigured(_ info: [String: Any]) -> Bool {
-        guard let feed = info["SUFeedURL"] as? String,
-              let url = URL(string: feed, encodingInvalidCharacters: false),
-              url.scheme?.lowercased() == "https", let host = url.host, !host.isEmpty,
-              url.user == nil, url.password == nil,
-              let key = info["SUPublicEDKey"] as? String else { return false }
-        return Data(base64Encoded: key)?.count == 32
-    }
-
     func setAutomaticallyChecks(_ enabled: Bool) {
         controller?.updater.automaticallyChecksForUpdates = enabled
     }
@@ -49,7 +52,11 @@ final class SoftwareUpdates: NSObject, ObservableObject, @MainActor SPUStandardU
         guard canCheckForUpdates else { return }
         controller?.checkForUpdates(nil)
     }
+    #endif
+}
 
+#if SHOOOT_DIRECT
+extension SoftwareUpdates: @MainActor SPUStandardUserDriverDelegate {
     // Keep scheduled reminders in the menu bar instead of interrupting a capture.
     var supportsGentleScheduledUpdateReminders: Bool { true }
 
@@ -67,3 +74,4 @@ final class SoftwareUpdates: NSObject, ObservableObject, @MainActor SPUStandardU
         updateAvailable = false
     }
 }
+#endif

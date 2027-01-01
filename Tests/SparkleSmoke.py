@@ -3,9 +3,11 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import os
 import platform
 import plistlib
 import subprocess
+import sys
 import tempfile
 from threading import Event, Thread
 import time
@@ -13,7 +15,10 @@ import uuid
 
 
 ROOT = Path(__file__).resolve().parents[1]
-PRODUCT = "ShoootSparkleTest"
+PRODUCT = "Shooot"
+sys.path.insert(0, str(ROOT / ".github/scripts"))
+import appcast
+from version import parse_tag
 
 
 def run(*args, **options):
@@ -26,13 +31,18 @@ def info(app):
 
 def build(work, identifier, number):
     derived = work / "DerivedData"
-    run("xcodebuild", "-quiet", "-project", "Shooot.xcodeproj", "-scheme", "Shooot",
-        "-configuration", "Release", "-destination", f"platform=macOS,arch={platform.machine()}",
-        "-derivedDataPath", derived,
-        "-scmProvider", "system", "-onlyUsePackageVersionsFromResolvedFile", "ONLY_ACTIVE_ARCH=YES",
-        f"PRODUCT_NAME={PRODUCT}", f"PRODUCT_BUNDLE_IDENTIFIER={identifier}",
-        f"CURRENT_PROJECT_VERSION={number}", f"MARKETING_VERSION=0.1.{number}",
-        f"SPARKLE_PUBLIC_ED_KEY={(work / 'public').read_text()}", "build", cwd=ROOT)
+    run("bash", "-c", r"""
+        source .github/scripts/build-direct.sh
+        build_direct "$1" -quiet ARCHS="$2" PRODUCT_BUNDLE_IDENTIFIER="$3" \
+          CURRENT_PROJECT_VERSION="$4" MARKETING_VERSION="0.1.$4"
+        app="$1/DerivedData/Build/Products/Release/Shooot.app"
+        # Use Xcode's chosen development identity for every nested helper.
+        codesign -d --extract-certificates="$1/cert" "$app"
+        identity="$(shasum -a 1 "$1/cert0" | cut -d ' ' -f 1)"
+        sign_direct "$app" --sign "$identity"
+        codesign --verify --deep --strict "$app"
+    """, "smoke", work, platform.machine(), identifier, str(number),
+        env={**os.environ, "SPARKLE_PUBLIC_KEY": (work / "public").read_text()}, cwd=ROOT)
     app = work / str(number) / f"{PRODUCT}.app"
     run("ditto", derived / "Build/Products/Release" / app.name, app)
     if info(app)["CFBundleIdentifier"] != identifier or info(app)["CFBundleVersion"] != str(number):
@@ -89,24 +99,35 @@ def test_upgrade(work):
         try key.rawRepresentation.base64EncodedData().write(to: URL(filePath: "private"))
         try key.publicKey.rawRepresentation.base64EncodedData().write(to: URL(filePath: "public"))
     """)
+    if "SPARKLE_DIR" not in os.environ:
+        os.environ["SPARKLE_DIR"] = str(work / "sparkle")
+        run("bash", ".github/scripts/prepare-sparkle.sh", cwd=ROOT)
+    key = (work / "private").read_text()
+    public = subprocess.check_output(["xcrun", "swift", ".github/scripts/sparkle-public-key.swift"],
+                                     input=key, text=True, cwd=ROOT).strip()
+    if public != (work / "public").read_text():
+        raise RuntimeError("Derived public key does not match test key")
     installed = build(work, identifier, 1)
     update = build(work, identifier, 2)
     site = work / "site"
     site.mkdir()
     run("diskutil", "image", "create", "from", "--volumeName", PRODUCT, "--format", "UDZO",
         update.parent, site / "Shooot.dmg")
-    tools = work / "DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin"
+    disk = site / "Shooot.dmg"
+    signature = appcast.sign_disk_image(disk, key)
     feed = site / "appcast.xml"
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(FeedHandler, directory=site)) as server:
         server.checked, server.downloaded = Event(), Event()
-        run(tools / "generate_appcast", "--ed-key-file", work / "private",
-            "--download-url-prefix", f"http://127.0.0.1:{server.server_port}/", site)
-        run(tools / "sign_update", "--ed-key-file", work / "private", "--verify", feed)
+        release = {"published_at": "2026-01-01T00:00:00Z"}
+        feed.write_bytes(appcast.feed(parse_tag("v0.1.2"), release, 2, signature, disk.stat().st_size,
+                                      f"http://127.0.0.1:{server.server_port}/Shooot.dmg", identifier))
+        appcast.sparkle(key, feed)
+        appcast.sparkle(key, "--verify", feed)
         Thread(target=server.serve_forever, daemon=True).start()
         try:
             signed = feed.read_bytes()
             # Edit the signed XML itself. Sparkle ignores comments appended after the signature.
-            changed = signed.replace(b"<title>0.1.2</title>", b"<title>0.1.3</title>")
+            changed = signed.replace(b"<title>Shooot 0.1.2</title>", b"<title>Shooot 0.1.3</title>")
             if changed == signed:
                 raise RuntimeError("Missing test release title in the signed feed")
             feed.write_bytes(changed)

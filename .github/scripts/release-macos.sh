@@ -1,16 +1,20 @@
 #!/bin/bash
 set -euo pipefail
 source .github/scripts/distribution.sh
+source .github/scripts/build-direct.sh
 
-prepare_signing DEVELOPER_ID_CERTIFICATE_BASE64 DEVELOPER_ID_CERTIFICATE_PASSWORD
+prepare_signing DEVELOPER_ID_CERTIFICATE_BASE64 DEVELOPER_ID_CERTIFICATE_PASSWORD SPARKLE_DIR SPARKLE_PUBLIC_KEY
 distribution_stage developer-id-identity
 app_identity="$(signing_identity 'Developer ID Application' -p codesigning)"
 
 distribution_stage build
-distribution_build PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
-  OTHER_CODE_SIGN_FLAGS="--timestamp --keychain \"$keychain_path\"" build
+build_direct "$work_directory" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$app_identity" \
+  DEVELOPMENT_TEAM="$APPLE_TEAM_ID" PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_INJECT_BASE_ENTITLEMENTS=NO \
+  OTHER_CODE_SIGN_FLAGS="--timestamp --keychain \"$keychain_path\""
 app="$work_directory/DerivedData/Build/Products/Release/Shooot.app"
-verify_app "$app"
+distribution_stage sparkle-signing
+sign_direct "$app" --sign "$app_identity" --keychain "$keychain_path" --timestamp
+verify_app "$app" --direct-key "$SPARKLE_PUBLIC_KEY"
 
 notarize() {
   local submission="$work_directory/submission.json"

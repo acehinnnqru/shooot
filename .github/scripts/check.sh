@@ -9,7 +9,6 @@ if [[ "${xcode_version%%$'\n'*}" != "Xcode 27.1" ]]; then
 fi
 
 if [[ "${1:-}" == --release ]]; then
-  python3 -B .github/scripts/version.py check "${RELEASE_TAG:?}"
   commit="$(git rev-parse --verify HEAD)"
   tagged="$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")"
   if [[ "$commit" != "$tagged" || "$commit" != "${VERIFIED_COMMIT:-$commit}" ]]; then
@@ -20,6 +19,11 @@ if [[ "${1:-}" == --release ]]; then
     echo '::error::The release tag moved after the push.'
     exit 1
   fi
+  if ! git merge-base --is-ancestor "$commit" "refs/remotes/origin/${DEFAULT_BRANCH:?}"; then
+    echo '::error::Release tags must point to commits on the default branch.'
+    exit 1
+  fi
+  python3 -B .github/scripts/version.py check "${RELEASE_TAG:?}"
   # The two distribution jobs share the validation job's test result.
   if [[ -n "${VERIFIED_COMMIT:-}" ]]; then
     exit 0

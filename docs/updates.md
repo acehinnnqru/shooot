@@ -1,67 +1,63 @@
-# Publishing Shooot updates
+# Shooot updates
 
-Shooot uses [Sparkle 2](https://sparkle-project.org/documentation/) for direct distribution. Release builds look for a signed feed at `https://acehinnnqru.github.io/shooot/appcast.xml`. The feed links to versioned downloads on GitHub Releases. Builds without a valid HTTPS feed URL and Ed25519 public key skip updater startup and hide the update commands.
+The [GitHub downloads](https://github.com/acehinnnqru/shooot/releases) use
+[Sparkle 2](https://sparkle-project.org/documentation/) to install stable
+releases. They check a signed feed at
+`https://acehinnnqru.github.io/shooot/appcast.xml`. TestFlight, App Store and
+ordinary Xcode builds omit the updater, its framework, its Info.plist settings
+and its [sandbox exceptions](https://sparkle-project.org/documentation/sandboxing/).
 
-## Test an update locally
+## Configure the first release
 
-Run `python3 Tests/SparkleSmoke.py` from the repository root on a Mac that can build Shooot. The test launches two instances in sequence with a disposable bundle identifier, signing key and loopback feed. A modified feed must trigger no download. A valid feed must download the DMG, keep the running version intact and install the new build on normal quit. The test checks the installed executable and code signature.
+Follow the [release guide](RELEASING.md) for Apple signing and GitHub Pages.
+The Apple signing identity and the Sparkle update key serve different purposes.
+Keep the same Sparkle key across releases so existing installations can verify
+new updates.
 
-The script keeps its test applications in a temporary directory, uses no production Sparkle key and publishes nothing. It requires a logged-in desktop session, Xcode and GitHub SSH access for the package dependency.
-
-## Set up signing
-
-Resolve the package from the repository root. Swift Package Manager needs GitHub SSH access. The package includes the signing tools.
-
-```sh
-xcodebuild -resolvePackageDependencies -project Shooot.xcodeproj -scheme Shooot \
-  -derivedDataPath .build/DerivedData -scmProvider system
-bin="$PWD/.build/DerivedData/SourcePackages/artifacts/sparkle/Sparkle/bin"
-account=com.acehinnnqru.Shooot
-"$bin/generate_keys" --account "$account"
-```
-
-Run the last command once on the signing Mac. It stores the private key in the login keychain. Keep a secure backup following [Sparkle’s key management instructions](https://sparkle-project.org/documentation/#eddsa-ed25519-signatures). Never put the private key in the project or the download directory.
-
-## Build a release
-
-Increase `CURRENT_PROJECT_VERSION` for every release. Sparkle compares this build number even if the marketing version has changed. Substitute your release version and build number below.
+On the signing Mac, use the pinned tools to create a Shooot key once.
 
 ```sh
-set -eu
-version=0.1.2
-build=2
-public_key="$("$bin/generate_keys" --account "$account" -p)"
-test -n "$public_key"
-xcodebuild archive -project Shooot.xcodeproj -scheme Shooot -configuration Release \
-  -derivedDataPath .build/DerivedData -archivePath .build/Shooot.xcarchive \
-  SPARKLE_PUBLIC_ED_KEY="$public_key" \
-  MARKETING_VERSION="$version" CURRENT_PROJECT_VERSION="$build"
+export SPARKLE_DIR="$PWD/.build/sparkle"
+bash .github/scripts/prepare-sparkle.sh
+"$SPARKLE_DIR/bin/generate_keys" --account com.acehinnnqru.Shooot
 ```
 
-Override `SPARKLE_FEED_URL` for a different HTTPS host. Keep Debug and Release feeds separate because their bundle identifiers differ. Use Xcode Organizer to distribute the archive with Developer ID, notarize it and export the stapled app. This signs the [sandbox helpers](https://sparkle-project.org/documentation/sandboxing/) inside Sparkle as well.
+The key lives in the login keychain. Back it up securely. To configure the
+`SPARKLE_PRIVATE_KEY` Actions secret, export the base64-encoded 32-byte seed with
+`generate_keys --account com.acehinnnqru.Shooot -x <private-file>` to a private
+directory outside the checkout. Supply the file contents to GitHub through
+standard input, then remove the temporary export. Keep the seed out of logs,
+the app and the Pages directory. See [Sparkle key management](https://sparkle-project.org/documentation/#eddsa-ed25519-signatures)
+before changing a key.
 
-## Sign and publish
+## How a release reaches users
 
-Point `app` at the exported app. Use a fresh directory per build so a stale ZIP cannot be included by mistake.
+1. The direct build derives the public key, compiles with `SHOOOT_DIRECT` and
+   embeds the pinned framework. It signs the XPC services, updater, framework
+   and app with the same Developer ID Application identity.
+2. After notarization and stapling, the release job signs the final DMG with
+   Sparkle and verifies the signature before uploading the DMG, its `.sig`
+   file and a ZIP to GitHub Releases.
+3. For stable tags, the Pages job downloads the latest stable DMG and its
+   signature, verifies the download, reads the build number from its tag,
+   then signs and verifies `appcast.xml`. Only the feed goes to GitHub Pages.
+   Retrying an earlier release still selects the latest stable version.
 
-```sh
-set -eu
-app=/path/to/exported/Shooot.app
-feed=https://acehinnnqru.github.io/shooot/appcast.xml
-downloads="https://github.com/acehinnnqru/shooot/releases/download/v$version/"
-out=".build/update-$build"
-mkdir "$out"
-codesign --verify --deep --strict "$app"
-xcrun stapler validate "$app"
-plist="$app/Contents/Info.plist"
-test "$(plutil -extract CFBundleVersion raw "$plist")" = "$build"
-test "$(plutil -extract SUFeedURL raw "$plist")" = "$feed"
-test "$(plutil -extract SUPublicEDKey raw "$plist")" = "$public_key"
-ditto -c -k --sequesterRsrc --keepParent "$app" "$out/Shooot-v$version-universal.zip"
-"$bin/generate_appcast" --account "$account" --download-url-prefix "$downloads" "$out"
-"$bin/sign_update" --account "$account" --verify "$out/appcast.xml"
-```
+Every direct build follows the stable feed, including manually installed
+prereleases. Sparkle compares `CURRENT_PROJECT_VERSION` to the running build.
+The app requires a signed feed for its own bundle identifier and verifies
+the download before extracting it.
 
-Upload the ZIP to GitHub Release `v$version` first, then publish the generated `appcast.xml` at the root of the GitHub Pages site. For DMG distribution, put the final signed, notarized and stapled DMG in the fresh directory in place of the ZIP and upload that same file. The app verifies the feed signature, bundle identifier and archive signature before extraction. Re-run the signing tools after any edit. Keep earlier archives available for clients that have already checked for an update.
+## Test locally
 
-Test from an older configured build in Applications. Choose **Check for Updates…**, install the update and confirm the new build number in Settings. To test automatic installation, leave both switches on and quit normally after the next background download.
+Run `python3 -B Tests/SparkleSmoke.py` from the checkout on a Mac with a
+logged-in desktop session and a working Apple Development identity for Xcode.
+The test uses the release scripts, a disposable bundle ID, a temporary Sparkle
+key and a loopback HTTP server. The build embeds the production HTTPS URL.
+Only the test processes receive a loopback override.
+
+A modified feed must trigger no download. A valid feed must download the DMG,
+keep the running version intact and install build 2 on normal quit. The test
+compares the installed executable with the signed download and verifies the
+code signature. It publishes nothing. To reuse a verified local download of
+the tools, set `SPARKLE_DIR` to its absolute directory before starting the test.

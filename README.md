@@ -40,7 +40,7 @@ Open **Settings…** from the menu bar to assign a global shortcut to each captu
 
 Turn on **General → Launch at Login** to start Shooot when you sign in. If macOS asks for approval, click **Open System Settings…** and allow Shooot in Login Items.
 
-Builds with [Sparkle configured](docs/updates.md) check for updates automatically, download them in the background and install them when you quit. Turn off **Automatically Install Updates on Quit** to review each update first. You can always choose **Check for Updates…** in the menu bar or Settings on these builds, even with automatic checks off.
+The [GitHub version](docs/updates.md) checks for stable updates automatically, downloads them in the background and installs them when you quit. Turn off **Automatically Install Updates on Quit** to review each update first. You can always choose **Check for Updates…** in the menu bar or Settings in the GitHub version, even with automatic checks off.
 
 By default, a capture goes to the clipboard and appears as a thumbnail in the lower-right corner. Click the thumbnail to open the screenshot editor. Settings lets you change the corner, open the editor immediately, or turn previews off.
 

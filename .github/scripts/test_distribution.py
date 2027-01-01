@@ -10,6 +10,7 @@ import tempfile
 import unittest
 
 from test_testflight import BUNDLE, CERTIFICATE, IDENTITY, PROFILE_UUID, TEAM
+from updates import MACH_LOOKUP, settings
 from version import PROJECT, read_versions
 
 
@@ -46,7 +47,13 @@ xcodebuild() {
     app="$work/DerivedData/Build/Products/Release/Shooot.app"
   fi
   mkdir -p "$app/Contents/Resources"
-  cp "$HOME/info.plist" "$app/Contents/Info.plist"
+  if [[ "${!#}" == archive ]]; then
+    cp "$HOME/info.plist" "$app/Contents/Info.plist"
+    cp "$work/profile.provisionprofile" "$app/Contents/embedded.provisionprofile"
+    if [[ -n "${CHANGE_PROFILE:-}" ]]; then echo bad >> "$app/Contents/embedded.provisionprofile"; fi
+  else
+    cp "$HOME/direct.plist" "$app/Contents/Info.plist"
+  fi
   touch "$app/Contents/Resources/AppIcon.icns"
   [[ "$(stat -f %Lp "$key_path")" == 600 ]]
 }
@@ -56,9 +63,24 @@ xcrun() {
     printf '{"status":"%s"}\n' "${NOTARY_STATUS:-Accepted}"
   fi
 }
-ditto() { echo "ditto $*" >> "$HOME/events"; }
+ditto() {
+  echo "ditto $*" >> "$HOME/events"
+  if [[ "$1" == *.framework ]]; then
+    mkdir -p "$2"
+    touch "$2/Sparkle"
+  fi
+}
 diskutil() { echo "diskutil $*" >> "$HOME/events"; }
-codesign() { echo "codesign $*" >> "$HOME/events"; }
+codesign() {
+  echo "codesign $*" >> "$HOME/events"
+  if [[ "$1" == -d ]]; then
+    if [[ "$*" == *.xcarchive/* ]]; then
+      cat "$HOME/store.entitlements"
+    else
+      cat "$HOME/direct.entitlements"
+    fi
+  fi
+}
 spctl() { echo "spctl $*" >> "$HOME/events"; }
 git() { echo tested; }
 gh() {
@@ -84,11 +106,27 @@ class DistributionTests(unittest.TestCase):
         lipo = self.home / "lipo"
         lipo.write_text('#!/bin/bash\necho "${ARCHS:-arm64 x86_64}"\n')
         lipo.chmod(0o755)
+        otool = self.home / "otool"
+        otool.write_text('#!/bin/bash\nif [[ "$*" != *.xcarchive/* || -n "${LEAK_SPARKLE:-}" ]]; then\n'
+                         '  echo @rpath/Sparkle.framework/Versions/B/Sparkle\n'
+                         '  echo @rpath/Sparkle.framework/Versions/B/Sparkle\nfi\n')
+        otool.chmod(0o755)
+        (self.home / "LICENSE").touch()
+        public_key = base64.b64encode(bytes(range(32))).decode()
         version, build = read_versions(PROJECT.read_text())
         (self.home / "info.plist").write_bytes(plistlib.dumps({
             "CFBundleIdentifier": BUNDLE, "CFBundleExecutable": "Shooot",
             "CFBundleShortVersionString": version, "CFBundleVersion": str(build),
             "CFBundleIconFile": "AppIcon",
+        }))
+        info = plistlib.loads((self.home / "info.plist").read_bytes())
+        (self.home / "direct.plist").write_bytes(plistlib.dumps({**info, **settings(public_key)}))
+        sandbox = {"com.apple.security.app-sandbox": True}
+        (self.home / "direct.entitlements").write_bytes(plistlib.dumps({
+            **sandbox, MACH_LOOKUP: [BUNDLE + "-spks", BUNDLE + "-spki"],
+        }))
+        (self.home / "store.entitlements").write_bytes(plistlib.dumps({
+            **sandbox, "com.apple.application-identifier": f"{TEAM}.{BUNDLE}",
         }))
         self.profile = plistlib.dumps({
             "UUID": PROFILE_UUID, "TeamIdentifier": [TEAM], "Platform": ["OSX"],
@@ -98,6 +136,7 @@ class DistributionTests(unittest.TestCase):
         })
         self.env = {
             "PATH": f"{self.home}:{os.environ['PATH']}", "HOME": str(self.home),
+            "SPARKLE_DIR": str(self.home), "SPARKLE_PUBLIC_KEY": public_key,
             "RUNNER_TEMP": str(self.runner), "GITHUB_ACTIONS": "true",
             "RUNNER_OS": "macOS", "RUNNER_ENVIRONMENT": "github-hosted",
             "RELEASE_TAG": f"v{version}", "GH_REPO": "example/shooot",
@@ -149,6 +188,20 @@ class DistributionTests(unittest.TestCase):
         self.assertFalse(options["manageAppVersionAndBuildNumber"])
         self.assertEqual(list(self.home.rglob("*.provisionprofile")), [])
 
+    def test_store_archive_rejects_sparkle_or_mismatched_profile(self):
+        for options in ({"LEAK_SPARKLE": "yes"}, {"CHANGE_PROFILE": "yes"}):
+            self.assertNotIn("-exportArchive", self.execute("upload-testflight", 1, **options))
+
+    def test_direct_signing_precedes_notarization_and_checks_actual_config(self):
+        log = self.execute("release-macos")
+        self.assertIn("SHOOOT_DIRECT", log)
+        for target in ("Installer.xpc", "Downloader.xpc", "Autoupdate", "Updater.app"):
+            self.assertLess(log.index(target), log.index("notarytool"))
+        other = base64.b64encode(os.urandom(32)).decode()
+        self.assertNotIn("notarytool", self.execute("release-macos", 1, SPARKLE_PUBLIC_KEY=other))
+        (self.home / "direct.entitlements").write_bytes(plistlib.dumps({"com.apple.security.app-sandbox": True}))
+        self.assertNotIn("notarytool", self.execute("release-macos", 1))
+
     def test_upload_failure_preserves_existing_profile(self):
         existing = self.home / "Library/MobileDevice/Provisioning Profiles" / f"{PROFILE_UUID}.provisionprofile"
         existing.parent.mkdir(parents=True)
@@ -183,7 +236,7 @@ class DistributionTests(unittest.TestCase):
         log = self.execute("publish-release", RELEASE_TAG="v0.1.0-alpha.1")
         self.assertIn("--draft --generate-notes", log)
         self.assertIn("--draft=false --prerelease --latest=false", log)
-        for ext in ("zip", "dmg"):
+        for ext in ("zip", "dmg", "dmg.sig"):
             self.assertIn(f"Shooot-v0.1.0-alpha.1-universal.{ext}", log)
 
 
