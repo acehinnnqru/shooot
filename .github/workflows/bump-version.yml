@@ -1,0 +1,164 @@
+name: Bump version and release
+run-name: Release ${{ inputs.channel }} (${{ inputs.bump }} for a new cycle)
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Release channel (stable also publishes the Sparkle update)
+        type: choice
+        required: true
+        default: test
+        options:
+          - test
+          - stable
+      bump:
+        description: Version increment (only applies after a stable release)
+        type: choice
+        required: true
+        default: patch
+        options:
+          - patch
+          - minor
+          - major
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bump-version
+  cancel-in-progress: false
+
+env:
+  DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+  BUMP: ${{ inputs.bump }}
+  CHANNEL: ${{ inputs.channel }}
+
+jobs:
+  prepare:
+    name: Prepare and validate the version change
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      message: ${{ steps.version.outputs.message }}
+      tree: ${{ steps.preview.outputs.tree }}
+    steps:
+      - name: Require the default branch
+        run: |
+          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
+            echo '::error::Run this workflow on the repository default branch.'
+            exit 1
+          fi
+
+      - name: Check out the selected commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Calculate and apply the version bump
+        id: version
+        run: python3 .github/scripts/version.py bump "$BUMP" --channel "$CHANNEL" --github-output "$GITHUB_OUTPUT"
+
+      - name: Validate and preview the exact commit
+        id: preview
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          COMMIT_MESSAGE: ${{ steps.version.outputs.message }}
+        run: |
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            echo "::error::Tag $TAG already exists."
+            exit 1
+          fi
+          python3 .github/scripts/version.py check "$TAG"
+          git add Shooot.xcodeproj/project.pbxproj
+          echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
+          {
+            printf '## Proposed release %s\n\n' "$TAG"
+            printf 'Base commit: `%s`\n\n' "$GITHUB_SHA"
+            printf 'Commit message: `%s`\n\n' "$COMMIT_MESSAGE"
+            printf '```text\n'
+            git status --short
+            printf '```\n\n```diff\n'
+            git diff --cached
+            printf '```\n'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check version tooling
+        run: python3 -B .github/scripts/test_version.py
+
+  commit:
+    name: Commit and tag the requested version
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check signing configuration before reserving a build number
+        env:
+          APPLE_API_READY: ${{ secrets.APPLE_TEAM_ID != '' && secrets.APPLE_API_KEY_ID != '' && secrets.APPLE_API_ISSUER_ID != '' && secrets.APPLE_API_PRIVATE_KEY != '' }}
+          DIRECT_READY: ${{ secrets.DEVELOPER_ID_CERTIFICATE_BASE64 != '' && secrets.DEVELOPER_ID_CERTIFICATE_PASSWORD != '' && secrets.SPARKLE_PRIVATE_KEY != '' }}
+          STORE_READY: ${{ secrets.APP_STORE_CERTIFICATES_BASE64 != '' && secrets.APP_STORE_CERTIFICATES_PASSWORD != '' && secrets.APP_STORE_PROVISIONING_PROFILE_BASE64 != '' }}
+        run: |
+          if [[ "$APPLE_API_READY" != true || "$DIRECT_READY" != true || "$STORE_READY" != true ]]; then
+            echo "::error::Incomplete signing configuration. Check docs/RELEASING.md (Apple API=$APPLE_API_READY, direct=$DIRECT_READY, TestFlight=$STORE_READY)."
+            exit 1
+          fi
+
+      - name: Require the release deploy key
+        env:
+          RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
+        run: |
+          if [[ -z "$RELEASE_DEPLOY_KEY" ]]; then
+            echo '::error::Configure RELEASE_DEPLOY_KEY with the private SSH key for a writable repository deploy key.'
+            exit 1
+          fi
+
+      - name: Check out the validated base commit
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          persist-credentials: true
+
+      - name: Recreate the validated change
+        run: python3 .github/scripts/version.py bump "$BUMP" --channel "$CHANNEL"
+
+      - name: Commit and push the version and tag together
+        id: push
+        env:
+          TAG: ${{ needs.prepare.outputs.tag }}
+          COMMIT_MESSAGE: ${{ needs.prepare.outputs.message }}
+          EXPECTED_TREE: ${{ needs.prepare.outputs.tree }}
+        run: |
+          checkout_ssh_command=$(git config --local --get core.sshCommand)
+          export GIT_SSH_COMMAND="$checkout_ssh_command -F none -o IdentitiesOnly=yes -o IdentityAgent=none"
+
+          python3 .github/scripts/version.py check "$TAG"
+          git add Shooot.xcodeproj/project.pbxproj
+          if [[ "$(git write-tree)" != "$EXPECTED_TREE" ]]; then
+            echo '::error::The staged content differs from the validated preview.'
+            exit 1
+          fi
+          remote_head=$(git ls-remote origin "refs/heads/$DEFAULT_BRANCH" | cut -f1)
+          if [[ "$remote_head" != "$GITHUB_SHA" ]]; then
+            echo '::error::The default branch changed. Start a new workflow run to validate the latest code.'
+            exit 1
+          fi
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            echo "::error::Tag $TAG already exists."
+            exit 1
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "$COMMIT_MESSAGE"
+          git tag "$TAG"
+          git push --atomic origin "HEAD:refs/heads/$DEFAULT_BRANCH" "refs/tags/$TAG:refs/tags/$TAG"
+          {
+            printf '## Version pushed: %s\n\n' "$TAG"
+            printf 'The SSH tag push automatically starts **Release macOS app** as a separate workflow run.\n'
+            printf 'That run tests the tagged commit before publishing GitHub Release assets and uploading to TestFlight.\n'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -193,6 +193,8 @@ final class CaptureOutputs: NSObject, NSWindowDelegate {
         panel?.close()
     }
 
+    var hasOpenEditor: Bool { resultWindows.contains { $0 is ScreenshotEditor } }
+
     private func showEditor(_ image: CGImage, on screen: NSScreen?) {
         let window = ScreenshotEditor(image: image, on: screen, copyEditsOnEscape: { [preferences] in
             preferences.copyEditsOnEscape

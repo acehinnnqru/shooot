@@ -24,6 +24,13 @@
 		A10000000000000000000012 /* AreaRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* AreaRecorder.swift */; };
 		A10000000000000000000013 /* RecordingPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* RecordingPreview.swift */; };
 		A10000000000000000000011 /* RecordingOutputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* RecordingOutputs.swift */; };
+		D10000000000000000000001 /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000001 /* LaunchAtLogin.swift */; };
+		D10000000000000000000002 /* SoftwareUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* SoftwareUpdates.swift */; };
+		D10000000000000000000003 /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000001 /* LaunchAtLogin.swift */; };
+		D10000000000000000000004 /* LaunchAtLoginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000003 /* LaunchAtLoginTests.swift */; };
+		D10000000000000000000005 /* SoftwareUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* SoftwareUpdates.swift */; };
+		D10000000000000000000006 /* SoftwareUpdatesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000004 /* SoftwareUpdatesTests.swift */; };
+		A10000000000000000000015 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000015 /* AppIcon.icon */; };
 		B00000000000000000000010 /* ShoootTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002 /* ShoootTests.swift */; };
 		B00000000000000000000011 /* ScreenCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* ScreenCapture.swift */; };
 		B00000000000000000000012 /* AreaSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* AreaSelection.swift */; };
@@ -58,6 +65,11 @@
 		A20000000000000000000012 /* AreaRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaRecorder.swift; sourceTree = "<group>"; };
 		A20000000000000000000013 /* RecordingPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingPreview.swift; sourceTree = "<group>"; };
 		A20000000000000000000011 /* RecordingOutputs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingOutputs.swift; sourceTree = "<group>"; };
+		D20000000000000000000001 /* LaunchAtLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLogin.swift; sourceTree = "<group>"; };
+		D20000000000000000000002 /* SoftwareUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftwareUpdates.swift; sourceTree = "<group>"; };
+		D20000000000000000000003 /* LaunchAtLoginTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLoginTests.swift; sourceTree = "<group>"; };
+		D20000000000000000000004 /* SoftwareUpdatesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftwareUpdatesTests.swift; sourceTree = "<group>"; };
+		A20000000000000000000015 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		B00000000000000000000001 /* ShoootTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ShoootTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B00000000000000000000002 /* ShoootTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoootTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -91,6 +103,8 @@
 				A20000000000000000000005 /* AreaSelection.swift */,
 				A20000000000000000000006 /* GlobalShortcuts.swift */,
 				A20000000000000000000007 /* AppPreferences.swift */,
+				D20000000000000000000001 /* LaunchAtLogin.swift */,
+				D20000000000000000000002 /* SoftwareUpdates.swift */,
 				A20000000000000000000008 /* CaptureOutputs.swift */,
 				A20000000000000000000014 /* TextRecognition.swift */,
 				A2000000000000000000000A /* ScreenshotEditor.swift */,
@@ -100,6 +114,7 @@
 				A20000000000000000000012 /* AreaRecorder.swift */,
 				A20000000000000000000013 /* RecordingPreview.swift */,
 				A20000000000000000000011 /* RecordingOutputs.swift */,
+				A20000000000000000000015 /* AppIcon.icon */,
 				A2000000000000000000000E /* Info.plist */,
 				A2000000000000000000000F /* RectangleDetection.swift */,
 				A20000000000000000000010 /* ScreenEdgeDetection.swift */,
@@ -119,7 +134,11 @@
 		};
 		B00000000000000000000003 /* Tests */ = {
 			isa = PBXGroup;
-			children = (B00000000000000000000002 /* ShoootTests.swift */,);
+			children = (
+				B00000000000000000000002 /* ShoootTests.swift */,
+				D20000000000000000000003 /* LaunchAtLoginTests.swift */,
+				D20000000000000000000004 /* SoftwareUpdatesTests.swift */,
+			);
 			path = Tests;
 			sourceTree = "<group>";
 		};
@@ -188,6 +207,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A10000000000000000000015 /* AppIcon.icon in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -204,6 +224,8 @@
 				A10000000000000000000005 /* AreaSelection.swift in Sources */,
 				A10000000000000000000006 /* GlobalShortcuts.swift in Sources */,
 				A10000000000000000000007 /* AppPreferences.swift in Sources */,
+				D10000000000000000000001 /* LaunchAtLogin.swift in Sources */,
+				D10000000000000000000002 /* SoftwareUpdates.swift in Sources */,
 				A10000000000000000000008 /* CaptureOutputs.swift in Sources */,
 				A10000000000000000000014 /* TextRecognition.swift in Sources */,
 				A1000000000000000000000A /* ScreenshotEditor.swift in Sources */,
@@ -223,6 +245,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				B00000000000000000000010 /* ShoootTests.swift in Sources */,
+				D10000000000000000000003 /* LaunchAtLogin.swift in Sources */,
+				D10000000000000000000004 /* LaunchAtLoginTests.swift in Sources */,
+				D10000000000000000000005 /* SoftwareUpdates.swift in Sources */,
+				D10000000000000000000006 /* SoftwareUpdatesTests.swift in Sources */,
 				B00000000000000000000011 /* ScreenCapture.swift in Sources */,
 				B00000000000000000000012 /* AreaSelection.swift in Sources */,
 				B00000000000000000000013 /* AppPreferences.swift in Sources */,
@@ -268,6 +294,7 @@
 		A80000000000000000000003 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Shooot/Shooot.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
@@ -292,6 +319,7 @@
 		A80000000000000000000004 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_ENTITLEMENTS = Shooot/Shooot.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
@@ -299,6 +327,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = XQYB6GQJJ5;
 				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Shooot/Info.plist;

@@ -7,6 +7,12 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     private let displayName = Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Shooot"
     private let preferences = AppPreferences()
     private lazy var shortcuts = GlobalShortcuts { [weak self] mode in self?.handleShortcut(mode) }
+    #if SHOOOT_DIRECT
+    private lazy var updates = SoftwareUpdates(delegate: self)
+    private let updateItem = NSMenuItem()
+    #else
+    private let updates = SoftwareUpdates()
+    #endif
     private lazy var settings = SettingsPanelController(preferences: preferences, shortcuts: shortcuts)
     private lazy var outputs = CaptureOutputs(preferences: preferences) { [weak self] in self?.showFeedback($0) }
     private lazy var recordingOutputs = RecordingOutputs(preferences: preferences)
@@ -50,12 +56,20 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
         previewItem.target = self
         previewItem.isHidden = true
         menu.addItem(.separator())
+        let firstAppItem = menu.numberOfItems
         let settingsItem = menu.addItem(withTitle: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
         settingsItem.target = self
+        #if SHOOOT_DIRECT
+        updateItem.title = updates.checkTitle
+        updateItem.action = #selector(SoftwareUpdates.checkForUpdates)
+        updateItem.target = updates
+        updateItem.isHidden = !updates.isAvailable
+        menu.addItem(updateItem)
+        #endif
         let quit = menu.addItem(withTitle: "Quit \(displayName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.target = NSApp
         // Assigning an image before clearing it opts out of AppKit's default action icons.
-        for item in [settingsItem, quit] {
+        for item in menu.items.dropFirst(firstAppItem) {
             item.image = NSImage()
             item.image = nil
         }
@@ -73,6 +87,10 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
         recordItem.title = recording == nil ? "Record Area" : "Stop Recording"
         recordItem.isEnabled = !captureInProgress
         previewItem.isHidden = recordingPreviews.isEmpty
+        #if SHOOOT_DIRECT
+        updateItem.title = updates.checkTitle
+        updateItem.isEnabled = updates.canCheckForUpdates
+        #endif
         for item in menu.items {
             guard let raw = item.representedObject as? String, let mode = CaptureMode(rawValue: raw) else { continue }
             item.isEnabled = !captureInProgress && recording == nil
@@ -99,11 +117,11 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     }
 
     @objc private func openSettings() {
-        settings.show()
+        settings.show(updates: updates)
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        settings.show()
+        openSettings()
         return false
     }
 
@@ -117,13 +135,26 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard recording != nil else { return .terminateNow }
-        showFeedback("Stop the recording before quitting.")
+        if recording != nil {
+            showFeedback("Stop the recording before quitting.")
+        } else if recordingPreviews.contains(where: \.isExporting) {
+            showFeedback("Wait for the recording to finish exporting before quitting.")
+        } else {
+            return .terminateNow
+        }
         return .terminateCancel
     }
 
+    private func checkCanRelaunch() -> Bool {
+        guard !captureInProgress, recording == nil, recordingPreviews.isEmpty, !outputs.hasOpenEditor else {
+            showFeedback("Finish capturing and close editors and recording previews before restarting Shooot.")
+            return false
+        }
+        return true
+    }
+
     private func reopenAfterPermissionChange() {
-        guard !captureInProgress, recording == nil else { return }
+        guard checkCanRelaunch() else { return }
         captureInProgress = true
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
@@ -323,3 +354,13 @@ final class ShoootApp: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindow
         }
     }
 }
+
+#if SHOOOT_DIRECT
+import Sparkle
+
+extension ShoootApp: SPUUpdaterDelegate {
+    func updaterShouldRelaunchApplication(_ updater: SPUUpdater) -> Bool {
+        checkCanRelaunch()
+    }
+}
+#endif

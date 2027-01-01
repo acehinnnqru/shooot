@@ -1,4 +1,6 @@
 import AppKit
+import Vision
+import VisionKit
 import XCTest
 
 final class ShoootTests: XCTestCase {
@@ -375,13 +377,17 @@ final class ShoootTests: XCTestCase {
             saved.append(url)
         }, discard: { discarded.append($0) })
 
+        XCTAssertFalse(preview.isExporting)
         let save = try XCTUnwrap(preview.saveVideo())
+        XCTAssertTrue(preview.isExporting)
         preview.close()
         preview.close()
+        XCTAssertTrue(preview.isExporting)
         XCTAssertNil(preview.saveVideo())
         XCTAssertTrue(discarded.isEmpty)
         await save.value
 
+        XCTAssertFalse(preview.isExporting)
         XCTAssertEqual(saved, [source])
         XCTAssertEqual(discarded, [source])
         XCTAssertNil(preview.saveVideo())
@@ -406,6 +412,7 @@ final class ShoootTests: XCTestCase {
 
         let first = try XCTUnwrap(preview.saveVideo())
         await first.value
+        XCTAssertFalse(preview.isExporting)
         XCTAssertTrue(discarded.isEmpty)
         let retry = try XCTUnwrap(preview.saveVideo())
         await retry.value
@@ -416,18 +423,59 @@ final class ShoootTests: XCTestCase {
     }
 
     @MainActor
-    func testTextRecognitionCopiesVisibleLinesFromEditedScreenshot() async throws {
+    private func croppedTextScreenshot() throws -> CGImage {
         let original = try image(width: 640, rowColors: Array(repeating: [255, 255, 255, 255], count: 270))
         let edits = ScreenshotEdits(image: original)
         for (index, line) in ["Hidden", "文字识别与复制", "Screen Capture"].enumerated() {
             edits.add(.text(value: line, origin: CGPoint(x: 30, y: index * 90 + 16), color: .black, fontSize: 42))
         }
         XCTAssertTrue(edits.applyCrop(CGRect(x: 0, y: 90, width: 640, height: 180)))
-        let screenshot = try XCTUnwrap(edits.render())
+        return try XCTUnwrap(edits.render())
+    }
+
+    @MainActor
+    func testCroppedScreenshotRendersBothVisibleTextRows() throws {
+        let screenshot = try croppedTextScreenshot()
+        XCTAssertEqual(screenshot.width, 640)
+        XCTAssertEqual(screenshot.height, 180)
+        for y in [42, 132] {
+            XCTAssertTrue(try (30..<330).contains { try pixel(screenshot, x: $0, y: y)[0] < 80 })
+        }
+    }
+
+    // Probe the system directly so a regression in Shooot cannot disable the OCR assertions.
+    @MainActor
+    private func systemCanRecognizeText() async throws -> Bool {
+        let sample = NSImage(size: NSSize(width: 640, height: 320), flipped: false) { rect in
+            NSColor.white.setFill()
+            rect.fill()
+            ("Screen Capture" as NSString).draw(at: CGPoint(x: 32, y: 120), withAttributes: [
+                .font: NSFont.systemFont(ofSize: 64), .foregroundColor: NSColor.black
+            ])
+            return true
+        }
+        let image = try XCTUnwrap(sample.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        if ImageAnalyzer.isSupported {
+            let analysis = try await ImageAnalyzer().analyze(image, orientation: .up, configuration: .init(.text))
+            return !analysis.transcript.isEmpty
+        }
+        let lines = try await RecognizeTextRequest().perform(on: image)
+        return !lines.isEmpty
+    }
+
+    @MainActor
+    func testTextRecognitionCopiesVisibleLinesFromEditedScreenshot() async throws {
+        let screenshot = try croppedTextScreenshot()
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
 
-        try await TextRecognition.copyText(in: screenshot, to: board)
+        do {
+            try await TextRecognition.copyText(in: screenshot, to: board)
+        } catch TextRecognition.Failure.noText {
+            let available = try await systemCanRecognizeText()
+            try XCTSkipUnless(available, "System OCR also returned no text for a known-good control image.")
+            throw TextRecognition.Failure.noText
+        }
 
         let text = try XCTUnwrap(board.string(forType: .string))
         let lines = text.split(whereSeparator: \.isNewline)
