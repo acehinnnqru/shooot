@@ -38,6 +38,10 @@ If you close the preview while saving or copying, it waits for the export to fin
 
 Open **Settings…** from the menu bar to assign a global shortcut to each capture mode. Click a shortcut and press its replacement, or press Delete to clear it.
 
+Turn on **General → Launch at Login** to start Shooot when you sign in. If macOS asks for approval, click **Open System Settings…** and allow Shooot in Login Items.
+
+Builds with [Sparkle configured](docs/updates.md) check for updates automatically, download them in the background and install them when you quit. Turn off **Automatically Install Updates on Quit** to review each update first. You can always choose **Check for Updates…** in the menu bar or Settings on these builds, even with automatic checks off.
+
 By default, a capture goes to the clipboard and appears as a thumbnail in the lower-right corner. Click the thumbnail to open the screenshot editor. Settings lets you change the corner, open the editor immediately, or turn previews off.
 
 **Automatically Save Screenshots** starts off. Choose a folder and enable the switch to save original captures as PNG files. The same folder is used when you save a recording from its preview.

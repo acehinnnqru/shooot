@@ -24,6 +24,14 @@
 		A10000000000000000000012 /* AreaRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000012 /* AreaRecorder.swift */; };
 		A10000000000000000000013 /* RecordingPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000013 /* RecordingPreview.swift */; };
 		A10000000000000000000011 /* RecordingOutputs.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000011 /* RecordingOutputs.swift */; };
+		D10000000000000000000001 /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000001 /* LaunchAtLogin.swift */; };
+		D10000000000000000000002 /* SoftwareUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* SoftwareUpdates.swift */; };
+		D10000000000000000000003 /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000001 /* LaunchAtLogin.swift */; };
+		D10000000000000000000004 /* LaunchAtLoginTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000003 /* LaunchAtLoginTests.swift */; };
+		D10000000000000000000005 /* SoftwareUpdates.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000002 /* SoftwareUpdates.swift */; };
+		D10000000000000000000006 /* SoftwareUpdatesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20000000000000000000004 /* SoftwareUpdatesTests.swift */; };
+		C10000000000000000000001 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = C20000000000000000000001 /* Sparkle */; };
+		C10000000000000000000002 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = C20000000000000000000002 /* Sparkle */; };
 		B00000000000000000000010 /* ShoootTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B00000000000000000000002 /* ShoootTests.swift */; };
 		B00000000000000000000011 /* ScreenCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000003 /* ScreenCapture.swift */; };
 		B00000000000000000000012 /* AreaSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000000000000000000005 /* AreaSelection.swift */; };
@@ -58,6 +66,10 @@
 		A20000000000000000000012 /* AreaRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaRecorder.swift; sourceTree = "<group>"; };
 		A20000000000000000000013 /* RecordingPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingPreview.swift; sourceTree = "<group>"; };
 		A20000000000000000000011 /* RecordingOutputs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingOutputs.swift; sourceTree = "<group>"; };
+		D20000000000000000000001 /* LaunchAtLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLogin.swift; sourceTree = "<group>"; };
+		D20000000000000000000002 /* SoftwareUpdates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftwareUpdates.swift; sourceTree = "<group>"; };
+		D20000000000000000000003 /* LaunchAtLoginTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLoginTests.swift; sourceTree = "<group>"; };
+		D20000000000000000000004 /* SoftwareUpdatesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SoftwareUpdatesTests.swift; sourceTree = "<group>"; };
 		B00000000000000000000001 /* ShoootTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = ShoootTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		B00000000000000000000002 /* ShoootTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShoootTests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -67,6 +79,15 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				C10000000000000000000001 /* Sparkle in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D30000000000000000000001 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				C10000000000000000000002 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -91,6 +112,8 @@
 				A20000000000000000000005 /* AreaSelection.swift */,
 				A20000000000000000000006 /* GlobalShortcuts.swift */,
 				A20000000000000000000007 /* AppPreferences.swift */,
+				D20000000000000000000001 /* LaunchAtLogin.swift */,
+				D20000000000000000000002 /* SoftwareUpdates.swift */,
 				A20000000000000000000008 /* CaptureOutputs.swift */,
 				A20000000000000000000014 /* TextRecognition.swift */,
 				A2000000000000000000000A /* ScreenshotEditor.swift */,
@@ -119,7 +142,11 @@
 		};
 		B00000000000000000000003 /* Tests */ = {
 			isa = PBXGroup;
-			children = (B00000000000000000000002 /* ShoootTests.swift */,);
+			children = (
+				B00000000000000000000002 /* ShoootTests.swift */,
+				D20000000000000000000003 /* LaunchAtLoginTests.swift */,
+				D20000000000000000000004 /* SoftwareUpdatesTests.swift */,
+			);
 			path = Tests;
 			sourceTree = "<group>";
 		};
@@ -139,6 +166,9 @@
 			dependencies = (
 			);
 			name = Shooot;
+			packageProductDependencies = (
+				C20000000000000000000001 /* Sparkle */,
+			);
 			productName = Shooot;
 			productReference = A20000000000000000000004 /* Shooot.app */;
 			productType = "com.apple.product-type.application";
@@ -146,10 +176,16 @@
 		B00000000000000000000004 /* ShoootTests */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = B00000000000000000000006 /* ShoootTests build configurations */;
-			buildPhases = (B00000000000000000000005 /* Sources */,);
+			buildPhases = (
+				B00000000000000000000005 /* Sources */,
+				D30000000000000000000001 /* Frameworks */,
+			);
 			buildRules = ();
 			dependencies = ();
 			name = ShoootTests;
+			packageProductDependencies = (
+				C20000000000000000000002 /* Sparkle */,
+			);
 			productName = ShoootTests;
 			productReference = B00000000000000000000001 /* ShoootTests.xctest */;
 			productType = "com.apple.product-type.bundle.unit-test";
@@ -173,6 +209,9 @@
 				Base,
 			);
 			mainGroup = A40000000000000000000001;
+			packageReferences = (
+				C30000000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
 			productRefGroup = A40000000000000000000003 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -204,6 +243,8 @@
 				A10000000000000000000005 /* AreaSelection.swift in Sources */,
 				A10000000000000000000006 /* GlobalShortcuts.swift in Sources */,
 				A10000000000000000000007 /* AppPreferences.swift in Sources */,
+				D10000000000000000000001 /* LaunchAtLogin.swift in Sources */,
+				D10000000000000000000002 /* SoftwareUpdates.swift in Sources */,
 				A10000000000000000000008 /* CaptureOutputs.swift in Sources */,
 				A10000000000000000000014 /* TextRecognition.swift in Sources */,
 				A1000000000000000000000A /* ScreenshotEditor.swift in Sources */,
@@ -223,6 +264,10 @@
 			buildActionMask = 2147483647;
 			files = (
 				B00000000000000000000010 /* ShoootTests.swift in Sources */,
+				D10000000000000000000003 /* LaunchAtLogin.swift in Sources */,
+				D10000000000000000000004 /* LaunchAtLoginTests.swift in Sources */,
+				D10000000000000000000005 /* SoftwareUpdates.swift in Sources */,
+				D10000000000000000000006 /* SoftwareUpdatesTests.swift in Sources */,
 				B00000000000000000000011 /* ScreenCapture.swift in Sources */,
 				B00000000000000000000012 /* AreaSelection.swift in Sources */,
 				B00000000000000000000013 /* AppPreferences.swift in Sources */,
@@ -281,6 +326,7 @@
 				INFOPLIST_KEY_CFBundleDisplayName = "Shooot Debug";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.acehinnnqru.Shooot.Debug;
 				PRODUCT_NAME = "Shooot Debug";
@@ -299,15 +345,19 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = XQYB6GQJJ5;
 				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SELECTED_FILES = readwrite;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = Shooot/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
 				INFOPLIST_KEY_LSUIElement = YES;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
 				MARKETING_VERSION = 0.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.acehinnnqru.Shooot;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
+				SPARKLE_FEED_URL = "https://acehinnnqru.github.io/shooot/appcast.xml";
+				SPARKLE_PUBLIC_ED_KEY = "";
 				SWIFT_VERSION = 5.0;
 			};
 			name = Release;
@@ -363,6 +413,30 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C30000000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "git@github.com:sparkle-project/Sparkle.git";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 2.11.2;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		C20000000000000000000001 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C30000000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+		C20000000000000000000002 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C30000000000000000000001 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = A60000000000000000000001 /* Project object */;
 }

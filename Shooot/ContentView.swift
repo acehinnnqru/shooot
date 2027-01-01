@@ -5,6 +5,7 @@ import SwiftUI
 final class SettingsPanelController: NSObject, NSWindowDelegate {
     private let preferences: AppPreferences
     private let shortcuts: GlobalShortcuts
+    private let launchAtLogin = LaunchAtLogin()
     private var panel: SettingsPanel?
 
     init(preferences: AppPreferences, shortcuts: GlobalShortcuts) {
@@ -12,7 +13,8 @@ final class SettingsPanelController: NSObject, NSWindowDelegate {
         self.shortcuts = shortcuts
     }
 
-    func show() {
+    func show(updates: SoftwareUpdates) {
+        launchAtLogin.refresh()
         if panel == nil {
             let window = SettingsPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 590),
                                        styleMask: [.borderless], backing: .buffered, defer: false)
@@ -23,7 +25,8 @@ final class SettingsPanelController: NSObject, NSWindowDelegate {
             window.hidesOnDeactivate = false
             window.isReleasedWhenClosed = false
             window.delegate = self
-            window.contentView = NSHostingView(rootView: ContentView(preferences: preferences, shortcuts: shortcuts) {
+            window.contentView = NSHostingView(rootView: ContentView(preferences: preferences, shortcuts: shortcuts,
+                                                                    launchAtLogin: launchAtLogin, updates: updates) {
                 [weak window] in window?.close()
             })
             if let screen = NSScreen.main {
@@ -37,6 +40,7 @@ final class SettingsPanelController: NSObject, NSWindowDelegate {
         panel?.makeKeyAndOrderFront(nil)
     }
 
+    func windowDidBecomeKey(_ notification: Notification) { launchAtLogin.refresh() }
     func windowDidResignKey(_ notification: Notification) { shortcuts.cancelRecording() }
     func windowWillClose(_ notification: Notification) { shortcuts.cancelRecording() }
 }
@@ -50,6 +54,8 @@ private final class SettingsPanel: NSPanel {
 struct ContentView: View {
     @ObservedObject var preferences: AppPreferences
     @ObservedObject var shortcuts: GlobalShortcuts
+    @ObservedObject var launchAtLogin: LaunchAtLogin
+    @ObservedObject var updates: SoftwareUpdates
     let close: () -> Void
 
     var body: some View {
@@ -72,6 +78,9 @@ struct ContentView: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
+                    group("General") {
+                        generalControls
+                    }
                     group("Keyboard shortcuts") {
                         ForEach(CaptureMode.allCases) { mode in
                             if mode != CaptureMode.allCases.first { Divider().opacity(0.35).padding(.leading, 42) }
@@ -96,6 +105,60 @@ struct ContentView: View {
         .background { PanelMaterial() }
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .controlSize(.small)
+    }
+
+    private var version: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+        guard let build = info?["CFBundleVersion"] as? String else { return version }
+        return "\(version) (\(build))"
+    }
+
+    private var generalControls: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            controlRow("Launch at Login") {
+                if launchAtLogin.requiresApproval {
+                    Button("Open System Settings…", action: launchAtLogin.openSystemSettings)
+                        .buttonStyle(PanelButtonStyle())
+                        .help("Allow Shooot in Login Items to start it when you sign in.")
+                } else {
+                    Toggle("Launch at Login", isOn: Binding(get: { launchAtLogin.isEnabled }, set: launchAtLogin.setEnabled))
+                        .labelsHidden().toggleStyle(.switch)
+                }
+            }
+            if launchAtLogin.requiresApproval {
+                Text("Allow Shooot in Login Items to launch it when you sign in.")
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+            } else if let error = launchAtLogin.errorMessage {
+                Text(error).font(.system(size: 11)).foregroundStyle(.orange)
+            }
+            if updates.isAvailable {
+                controlRow("Automatically Check for Updates") {
+                    Toggle("Automatically Check for Updates", isOn: Binding(get: { updates.automaticallyChecks },
+                                                                            set: updates.setAutomaticallyChecks))
+                        .labelsHidden().toggleStyle(.switch)
+                }
+                if updates.allowsAutomaticUpdates {
+                    controlRow("Automatically Install Updates on Quit", secondary: true) {
+                        Toggle("Automatically Install Updates on Quit", isOn: Binding(get: { updates.automaticallyInstalls },
+                                                                                     set: updates.setAutomaticallyInstalls))
+                            .labelsHidden().toggleStyle(.switch)
+                            .help("Download updates in the background and install them when Shooot quits.")
+                    }
+                }
+            }
+            controlRow("Version \(version)", secondary: true) {
+                if updates.isAvailable {
+                    Button(updates.checkTitle, action: updates.checkForUpdates)
+                        .buttonStyle(PanelButtonStyle())
+                        .disabled(!updates.canCheckForUpdates)
+                } else {
+                    Text("Updates are unavailable in this build.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .padding(12)
     }
 
     private func group<Rows: View>(_ title: String, @ViewBuilder rows: () -> Rows) -> some View {

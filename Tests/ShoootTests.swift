@@ -375,13 +375,17 @@ final class ShoootTests: XCTestCase {
             saved.append(url)
         }, discard: { discarded.append($0) })
 
+        XCTAssertFalse(preview.isExporting)
         let save = try XCTUnwrap(preview.saveVideo())
+        XCTAssertTrue(preview.isExporting)
         preview.close()
         preview.close()
+        XCTAssertTrue(preview.isExporting)
         XCTAssertNil(preview.saveVideo())
         XCTAssertTrue(discarded.isEmpty)
         await save.value
 
+        XCTAssertFalse(preview.isExporting)
         XCTAssertEqual(saved, [source])
         XCTAssertEqual(discarded, [source])
         XCTAssertNil(preview.saveVideo())
@@ -406,6 +410,7 @@ final class ShoootTests: XCTestCase {
 
         let first = try XCTUnwrap(preview.saveVideo())
         await first.value
+        XCTAssertFalse(preview.isExporting)
         XCTAssertTrue(discarded.isEmpty)
         let retry = try XCTUnwrap(preview.saveVideo())
         await retry.value

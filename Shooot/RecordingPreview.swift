@@ -44,6 +44,8 @@ final class RecordingPreview: NSPanel {
 
     override var canBecomeKey: Bool { true }
 
+    var isExporting: Bool { toolbarState.phase == .exporting || toolbarState.phase == .closingAfterExport }
+
     func present() {
         orderFrontRegardless()
         makeKeyAndOrderFront(nil)
