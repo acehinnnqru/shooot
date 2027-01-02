@@ -1,63 +1,121 @@
-# Shooot
+<p align="center">
+  <img src="docs/images/icon.png" width="96" alt="Shooot app icon">
+</p>
 
-Shooot is a macOS menu bar app for screenshots and area recordings. Press **⌃⇧4** and drag to capture an area, then paste the image with **⌘V**. Press **Esc** to cancel.
+<h1 align="center">Shooot</h1>
 
-## Run
+<p align="center">Press ⌃⇧4, drag, then paste with ⌘V.</p>
 
-Open `Shooot.xcodeproj` in Xcode, select the **Shooot** scheme and **My Mac**, then press **⌘R**. The app requires macOS 26 or later.
+<p align="center">A macOS menu bar app for screenshots and silent screen recordings.<br>
+Mark up a capture, copy text from it or share a short clip.</p>
 
-Click the viewfinder in the menu bar to capture an area, the display under the pointer, all displays, or the focused window. All-display captures preserve the desktop arrangement in one image. The focused-window command captures the active app’s front document or modal dialog.
+<p align="center">
+  <a href="https://github.com/acehinnnqru/shooot/releases">Download for macOS</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#getting-started">Getting started</a> ·
+  <a href="docs/USAGE.md">User guide</a>
+</p>
 
-Choose **Smart Capture…** to freeze the display while picking a target. Move near a window border or a detected rectangle to see its edge light up, then click to capture it. Click the display icon in the lower-right corner to capture that display, drag to select an area, or press **Esc** to cancel. Region and display captures use the frozen frame.
+## Features
 
-In Smart Capture, press near one corner and drag to the opposite corner to snap all four edges. Hover guides disappear when you press and lock the starting point. As you drag, guides appear along the moving edges when they snap. Hold **Option** while dragging to place the selection freely, or hold it as you press to set a free starting point.
+### Capture a window or just the part you need
 
-When screen recording access is missing, Shooot shows a permission panel. Click **Open System Settings**, then drag the app icon into **Screen & System Audio Recording** or add the app with **+**. Turn on access and click **Quit & Reopen** in the panel. Xcode runs **Shooot Debug** (`com.acehinnnqru.Shooot.Debug`). The release build is **Shooot** (`com.acehinnnqru.Shooot`). Each has its own permission and preferences.
+Choose **Smart Capture…** to freeze the screen. Move the pointer near the edge
+of a window or a rectangle, like a ticket on a booking page. Click when it
+lights up, or drag to select an area. Guides snap to nearby edges. Hold
+**Option** to place the selection freely.
 
-## Copy text from screenshots
+![Smart Capture highlighting a train ticket with guides along its right and bottom edges](docs/images/smart-capture.png)
 
-On Macs with Live Text, Shooot recognizes text automatically when you open a screenshot in the editor or pin it. Move the pointer over a word, drag to select text, and press **⌘C** to copy it. Recognition runs on your Mac.
+### Mark up a screenshot
 
-In the editor, **⌘A** selects all recognized text. **Esc** or a click on empty space clears the selection. With no text selected, **⌘C** copies the screenshot and closes the editor. While a crop or markup tool is active, dragging uses that tool. Click the active tool again to resume text selection.
+Click the thumbnail to crop a screenshot or draw on it. Use **Number** to
+mark the departure time and platform, add an arrow pointing to the seat,
+then drag **Mosaic** or **Blur** over the booking code. Click **Copy** and
+paste the edited image into a message.
 
-To copy all text directly, press **⇧⌘C** in the editor or right-click a pin and choose **Copy Text**. These actions also work on Macs without Live Text.
+![Shooot’s editor with numbered departure and platform details, an arrow pointing to the seat and a pixelated booking code](docs/images/markup.png)
 
-Choose **Copy Text from Area…** in the menu bar and drag over the text on the frozen screen to copy plain text without saving or previewing an image. Press **Esc** to cancel. If no text is found, the clipboard stays unchanged. You can assign a global shortcut in **Settings…**.
+### Copy text without retyping it
 
-## Record an area
+Choose **Copy Text from Area…** and drag over an address to copy it as plain
+text. On Macs with Live Text, you can also select individual words in the
+editor or a pinned screenshot and press **⌘C**. Recognition runs on your Mac.
 
-Choose **Record Area** in the menu bar and drag a rectangle to start a silent recording. Choose **Stop Recording** to open the preview in **Clip** mode. Trim the video or choose **Cancel** to keep its full length, then play, copy, or save it. Use **Show Recording Preview** to bring an open preview forward again.
+![An email address selected in a screenshot with the Copy Text button active](docs/images/copy-text.png)
 
-In **Smart Capture…**, keep the mouse button down and still after drawing a region or pressing a highlighted window to begin recording. The default hold is three seconds. Press **R** on the overlay to enter recording mode, then drag a region or click a highlighted window. The **Smart Capture** settings let you turn off either trigger or adjust the hold duration.
+### Keep a reference in view
 
-**Copy** copies the MP4. Open its menu to **Copy as GIF**. **Save** writes an MP4 to the same folder as screenshots and asks you to choose a folder the first time if needed.
+Click **Pin** in the editor to keep a ticket above your trip notes. Drag a
+corner to resize it, or hover and click the percentage to adjust opacity.
+Pinning leaves your clipboard unchanged.
 
-If you close the preview while saving or copying, it waits for the export to finish before closing. If the export fails or you cancel, the preview stays open with your trim intact so you can try again.
+![A ticket pinned over trip notes with the opacity set to 90% and the close button visible](docs/images/pin.png)
 
-## Settings
+### Record and trim a clip
 
-Open **Settings…** from the menu bar to assign a global shortcut to each capture mode. Click a shortcut and press its replacement, or press Delete to clear it.
+Choose **Record Area** and drag to start a silent recording. In **Smart Capture…**,
+press **R** to record an area or a window. Choose **Stop Recording** in the
+menu bar, trim the clip, then copy or save an MP4. For a looping GIF, open
+the **Copy** menu and choose **Copy as GIF**.
 
-Turn on **General → Launch at Login** to start Shooot when you sign in. If macOS asks for approval, click **Open System Settings…** and allow Shooot in Login Items.
+![Recording Preview with yellow trim handles around a clip of a sailboat crossing the bay](docs/images/recording.png)
 
-The [GitHub version](docs/updates.md) checks for stable updates automatically, downloads them in the background and installs them when you quit. Turn off **Automatically Install Updates on Quit** to review each update first. You can always choose **Check for Updates…** in the menu bar or Settings in the GitHub version, even with automatic checks off.
+### Set shortcuts for the captures you use most
 
-By default, a capture goes to the clipboard and appears as a thumbnail in the lower-right corner. Click the thumbnail to open the screenshot editor. Settings lets you change the corner, open the editor immediately, or turn previews off.
+Press **⌃⇧4** to capture an area. In **Settings → Keyboard shortcuts**, assign
+keys to capture the focused window, the display under the pointer or all
+displays at once. **Capture All Displays** keeps the desktop arrangement in
+one image.
 
-**Automatically Save Screenshots** starts off. Choose a folder and enable the switch to save original captures as PNG files. The same folder is used when you save a recording from its preview.
+![Shooot Settings showing the six capture commands and the default Control-Shift-4 shortcut for Capture Area](docs/images/shortcuts.png)
 
-## Edit a screenshot
+### Choose what happens after capture
 
-Pinch to zoom and scroll with two fingers to pan. Crop the screenshot, draw with the pen, add shapes or text, or choose one of these tools.
+By default, Shooot copies the screenshot and shows a thumbnail in the
+bottom-right corner. Change the corner, open the editor immediately or turn
+previews off. Enable **Automatically Save Screenshots** to keep the original
+PNGs in a folder you choose.
 
-- **Mosaic** and **Blur** apply to a rectangle. Set the block size or blur radius, then drag over the area. Hold **Shift** to select a square.
-- **Arrow** points from where you press to where you release. Hold **Shift** to snap to 45° increments.
-- **Number** places a circle at each click, starting at 1. Choose a color and diameter, then click to place the next number. Drag an existing number to move it.
+![Smart Capture settings with a three-second hold and After capture settings with clipboard copying and thumbnails enabled](docs/images/after-capture.png)
 
-Press **⌘Z** to undo or **⇧⌘Z** to redo. **Copy** copies the result and closes the editor. **Esc** does the same when you have edits, unless you turn off **Copy Edits on Esc** in Settings. **Cancel** closes the editor and discards the edits.
+## Getting started
 
-**Pin** opens the result as a floating image. Drag a blank area to move it, hold **Option** to drag from text, or drag a corner to resize. Hover to reveal the close button and the current opacity. Click the percentage to turn it into a slider. Release the slider to return to the updated percentage, or use the right-click menu to set opacity.
+Requires **macOS 26 or later** on Apple silicon or Intel.
 
-## Releases
+1. Download the DMG or ZIP from [GitHub Releases](https://github.com/acehinnnqru/shooot/releases)
+   and move **Shooot.app** to **Applications**.
+2. Open Shooot and press **⌃⇧4** (Control-Shift-4) or choose **Capture Area…**
+   from the viewfinder in the menu bar.
+3. If prompted, click **Open System Settings**. Add Shooot under
+   **Screen & System Audio Recording**, turn on access and click **Quit & Reopen**
+   in Shooot. Press **⌃⇧4** again.
+4. Drag over an area and release to capture it. Paste with **⌘V** or click the
+   thumbnail to edit. Press **Esc** during selection to cancel.
 
-Use **Actions → Bump version and release** to publish signed, notarized ZIP and DMG downloads and upload the same version to TestFlight. See the [release guide](docs/RELEASING.md) for signing setup, version tags and how to retry either channel.
+The [user guide](docs/USAGE.md) covers snapping, markup tools, text selection,
+recording gestures, exports and settings.
+
+### Updates for GitHub downloads
+
+Shooot checks for stable releases automatically and installs updates when
+you quit. Choose **Check for Updates…** from the menu bar to check manually.
+TestFlight manages updates for TestFlight builds.
+
+## Development
+
+Open [Shooot.xcodeproj](Shooot.xcodeproj) in Xcode, select the **Shooot**
+scheme and **My Mac**, then press **⌘R**. **Shooot Debug**
+(`com.acehinnnqru.Shooot.Debug`) and **Shooot** (`com.acehinnnqru.Shooot`)
+have separate permissions and preferences.
+
+See the [screenshot guide](docs/DEVELOPMENT.md#readme-screenshots) to refresh
+the feature tour. The [release guide](docs/RELEASING.md) covers signing,
+GitHub downloads and TestFlight. See [updates](docs/updates.md) for Sparkle
+configuration and testing.
+
+## License
+
+[MIT](LICENSE)
+
+<sub>Screenshots show Shooot in light mode with fictional trip details and a sample wallpaper.</sub>
