@@ -4,11 +4,11 @@
 
 ## Take a screenshot
 
-Press **⌃⇧4** (Control-Shift-4) or choose **Capture Area…** from the menu bar.
-Drag to select an area and release to capture it. Press **⌘V** to paste the
-screenshot or **Esc** during selection to cancel.
+Click the viewfinder in the menu bar and choose **Capture Area…**. Drag the
+crosshair to select an area and release to capture it. Press **⌘V** to paste
+the screenshot or **Esc** during selection to cancel.
 
-Click the viewfinder in the menu bar for more options.
+The menu also offers these commands.
 
 - **Capture This Display** takes a screenshot of the display under the pointer.
 - **Capture All Displays** combines your displays into one image, preserving
@@ -118,10 +118,11 @@ with your trim intact.
 
 Open **Settings…** from the menu bar.
 
-- **Keyboard shortcuts** — Only **Capture Area…** has a shortcut by default.
+- **Keyboard shortcuts** — All global shortcuts start unassigned.
   Click **Set Shortcut** or an existing shortcut and press a combination
-  that includes Control, Option or Command. Press **Delete** to clear it or
-  **Esc** to cancel.
+  that includes Control, Option or Command. Click **Cancel** or press **Esc**
+  to leave the current shortcut unchanged. To remove a shortcut, click
+  **Clear** next to it or press **Delete** while editing it.
 - **After capture** — Shooot copies screenshots and shows a **Thumbnail**
   by default. Change the corner, set **Preview** to **Window** to open the
   editor immediately or choose **Off** to skip previews.

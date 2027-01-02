@@ -16,16 +16,6 @@ private struct DemoLogin: LoginItemService {
     func unregister() {}
 }
 
-private extension GlobalShortcuts {
-    static func example(defaults: UserDefaults) -> GlobalShortcuts {
-        // Start with an empty map so the helper never registers global hotkeys.
-        defaults.register(defaults: ["captureShortcuts": Data("{}".utf8)])
-        let manager = GlobalShortcuts(defaults: defaults) { _ in }
-        manager.shortcuts[.area] = .quickCapture
-        return manager
-    }
-}
-
 private extension AreaSelection {
     static func example(in panel: SelectionPanel, target: CGRect) -> AreaSelection {
         let id = CGMainDisplayID()
@@ -173,10 +163,10 @@ private struct Tour {
         try await Task.sleep(for: .milliseconds(250))
         try withExtendedLifetime(selection) {
             try scene.add(panel, at: .zero)
-            let cursor = NSCursor.pointingHand
-            let hand = try sampleImage(Image(nsImage: cursor.image))
+            let cursor = NSCursor.crosshair
+            let pointer = try sampleImage(Image(nsImage: cursor.image))
             let tip = CGPoint(x: target.maxX - cursor.hotSpot.x, y: target.maxY - cursor.hotSpot.y)
-            scene.add(hand, in: CGRect(origin: tip, size: cursor.image.size))
+            scene.add(pointer, in: CGRect(origin: tip, size: cursor.image.size))
             try scene.save("smart-capture", in: output)
         }
     }
@@ -199,7 +189,8 @@ private struct Tour {
     func settings() async throws {
         let suite = "ShoootTour.\(UUID())"
         let defaults = UserDefaults(suiteName: suite)!
-        let settings = ContentView(preferences: AppPreferences(defaults: defaults), shortcuts: .example(defaults: defaults),
+        let shortcuts = GlobalShortcuts(defaults: defaults) { _ in }
+        let settings = ContentView(preferences: AppPreferences(defaults: defaults), shortcuts: shortcuts,
                                    launchAtLogin: LaunchAtLogin(service: DemoLogin()), updates: SoftwareUpdates(), close: {})
         for name in ["shortcuts", "after-capture"] where includes(name) {
             let frame = CGRect(x: 0, y: 0, width: 540, height: name == "shortcuts" ? 590 : 472)

@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import Vision
 import VisionKit
 import XCTest
@@ -556,6 +557,89 @@ final class ShoootTests: XCTestCase {
             XCTFail("Expected text recognition to be cancelled")
         } catch is CancellationError {}
         XCTAssertEqual(board.changeCount, changeCount)
+    }
+
+    @MainActor
+    func testCaptureShortcutsStartUnassignedEvenWithUnreadablePreferences() throws {
+        _ = NSApplication.shared
+        let domain = "ShoootTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+
+        for data in [nil, Data("invalid".utf8)] {
+            defaults.set(data, forKey: "captureShortcuts")
+            let shortcuts = GlobalShortcuts(defaults: defaults) { _ in XCTFail() }
+            XCTAssertTrue(shortcuts.shortcuts.isEmpty)
+            XCTAssertTrue(shortcuts.errors.isEmpty)
+            for mode in CaptureMode.allCases { XCTAssertNil(shortcuts.registeredShortcut(for: mode)) }
+        }
+    }
+
+    @MainActor
+    func testCancelKeepsSavedShortcutAndClearRemovesOnlyThatBinding() throws {
+        _ = NSApplication.shared
+        let domain = "ShoootTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let modifiers = UInt32(controlKey | optionKey | shiftKey | cmdKey)
+        let area = CaptureShortcut(keyCode: UInt16(kVK_F18), modifiers: modifiers)
+        let display = CaptureShortcut(keyCode: UInt16(kVK_F19), modifiers: modifiers)
+        let saved = try JSONEncoder().encode(["area": area, "display": display])
+        defaults.set(saved, forKey: "captureShortcuts")
+        let shortcuts = GlobalShortcuts(defaults: defaults) { _ in XCTFail() }
+        let registered = shortcuts.registeredShortcut(for: .area)
+
+        shortcuts.beginRecording(.area)
+        XCTAssertEqual(shortcuts.recording, .area)
+        shortcuts.cancelRecording()
+        XCTAssertNil(shortcuts.recording)
+        XCTAssertEqual(shortcuts.shortcuts[.area], area)
+        XCTAssertEqual(shortcuts.registeredShortcut(for: .area), registered)
+        XCTAssertEqual(defaults.data(forKey: "captureShortcuts"), saved)
+
+        shortcuts.clear(.area)
+        XCTAssertNil(shortcuts.registeredShortcut(for: .area))
+        XCTAssertNil(shortcuts.errors[.area])
+        XCTAssertEqual(shortcuts.shortcuts, [.display: display])
+        shortcuts.unregisterAll()
+        let restored = GlobalShortcuts(defaults: defaults) { _ in XCTFail() }
+        XCTAssertEqual(restored.shortcuts, [.display: display])
+        restored.clear(.display)
+        XCTAssertTrue(GlobalShortcuts(defaults: defaults) { _ in XCTFail() }.shortcuts.isEmpty)
+    }
+
+    @MainActor
+    func testEscapeCancelsAfterInvalidKeysAndDeleteClearsWhileRecording() throws {
+        let app = NSApplication.shared
+        let domain = "ShoootTests." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))
+        defer { defaults.removePersistentDomain(forName: domain) }
+        let shortcut = CaptureShortcut(keyCode: UInt16(kVK_F19), modifiers: UInt32(controlKey | optionKey | cmdKey))
+        defaults.set(try JSONEncoder().encode(["smart": shortcut]), forKey: "captureShortcuts")
+        let shortcuts = GlobalShortcuts(defaults: defaults) { _ in XCTFail() }
+        let initialError = shortcuts.errors[.smart]
+
+        func press(_ keyCode: Int, _ characters: String) throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                      timestamp: 0, windowNumber: 0, context: nil, characters: characters,
+                                                      charactersIgnoringModifiers: characters, isARepeat: false,
+                                                      keyCode: UInt16(keyCode)))
+            app.sendEvent(event)
+        }
+
+        shortcuts.beginRecording(.smart)
+        try press(kVK_ANSI_A, "a")
+        XCTAssertNotNil(shortcuts.errors[.smart])
+        try press(kVK_Escape, "\u{1b}")
+        XCTAssertNil(shortcuts.recording)
+        XCTAssertEqual(shortcuts.errors[.smart], initialError)
+        XCTAssertEqual(shortcuts.shortcuts[.smart], shortcut)
+
+        shortcuts.beginRecording(.smart)
+        try press(kVK_Delete, "\u{7f}")
+        XCTAssertNil(shortcuts.recording)
+        XCTAssertTrue(shortcuts.shortcuts.isEmpty)
+        XCTAssertNil(shortcuts.registeredShortcut(for: .smart))
     }
 
     @MainActor

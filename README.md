@@ -4,7 +4,7 @@
 
 <h1 align="center">Shooot</h1>
 
-<p align="center">Press ⌃⇧4, drag, then paste with ⌘V.</p>
+<p align="center">Choose Capture Area… from the menu bar, drag, then paste with ⌘V.</p>
 
 <p align="center">A macOS menu bar app for screenshots and silent screen recordings.<br>
 Mark up a capture, copy text from it or share a short clip.</p>
@@ -20,7 +20,7 @@ Mark up a capture, copy text from it or share a short clip.</p>
 
 ### Capture a window or just the part you need
 
-Choose **Smart Capture…** to freeze the screen. Move the pointer near the edge
+Choose **Smart Capture…** to freeze the screen. Move the crosshair near the edge
 of a window or a rectangle, like a ticket on a booking page. Click when it
 lights up, or drag to select an area. Guides snap to nearby edges. Hold
 **Option** to place the selection freely.
@@ -63,12 +63,12 @@ the **Copy** menu and choose **Copy as GIF**.
 
 ### Set shortcuts for the captures you use most
 
-Press **⌃⇧4** to capture an area. In **Settings → Keyboard shortcuts**, assign
-keys to capture the focused window, the display under the pointer or all
-displays at once. **Capture All Displays** keeps the desktop arrangement in
-one image.
+All global shortcuts start unassigned. In **Settings → Keyboard shortcuts**,
+click **Set Shortcut** next to a command and press your preferred key
+combination. Click **Cancel** to keep the current shortcut or **Clear** to
+remove it.
 
-![Shooot Settings showing the six capture commands and the default Control-Shift-4 shortcut for Capture Area](docs/images/shortcuts.png)
+![Shooot Settings showing Set Shortcut next to each of the six capture commands](docs/images/shortcuts.png)
 
 ### Choose what happens after capture
 
@@ -85,13 +85,12 @@ Requires **macOS 26 or later** on Apple silicon or Intel.
 
 1. Download the DMG or ZIP from [GitHub Releases](https://github.com/acehinnnqru/shooot/releases)
    and move **Shooot.app** to **Applications**.
-2. Open Shooot and press **⌃⇧4** (Control-Shift-4) or choose **Capture Area…**
-   from the viewfinder in the menu bar.
+2. Open Shooot, click the viewfinder in the menu bar and choose **Capture Area…**.
 3. If prompted, click **Open System Settings**. Add Shooot under
    **Screen & System Audio Recording**, turn on access and click **Quit & Reopen**
-   in Shooot. Press **⌃⇧4** again.
-4. Drag over an area and release to capture it. Paste with **⌘V** or click the
-   thumbnail to edit. Press **Esc** during selection to cancel.
+   in Shooot. Choose **Capture Area…** again.
+4. Drag the crosshair over an area and release to capture it. Paste with **⌘V**
+   or click the thumbnail to edit. Press **Esc** during selection to cancel.
 
 The [user guide](docs/USAGE.md) covers snapping, markup tools, text selection,
 recording gestures, exports and settings.

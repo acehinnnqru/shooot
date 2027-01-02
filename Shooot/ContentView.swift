@@ -187,10 +187,21 @@ struct ContentView: View {
                 }
             }
             Spacer(minLength: 4)
+            shortcutControls(mode)
+                .buttonStyle(PanelButtonStyle())
+        }
+        .padding(12)
+    }
+
+    @ViewBuilder private func shortcutControls(_ mode: CaptureMode) -> some View {
+        if shortcuts.recording == mode {
+            Text("Press keys…").font(.system(size: 12, weight: .medium)).foregroundStyle(.tint)
+            Button("Cancel", action: shortcuts.cancelRecording)
+                .accessibilityLabel("Cancel setting \(mode.title) shortcut")
+                .help("Press Esc to cancel and keep the previous shortcut.")
+        } else {
             Button { shortcuts.beginRecording(mode) } label: {
-                if shortcuts.recording == mode {
-                    Text("Press keys…").foregroundStyle(.tint)
-                } else if let shortcut = shortcuts.shortcuts[mode] {
+                if let shortcut = shortcuts.shortcuts[mode] {
                     HStack(spacing: 4) {
                         ForEach(Array(shortcut.keycaps.enumerated()), id: \.offset) { _, key in
                             Text(key)
@@ -204,12 +215,16 @@ struct ContentView: View {
                     Label("Set Shortcut", systemImage: "plus").foregroundStyle(.secondary)
                 }
             }
-            .buttonStyle(PanelButtonStyle())
             .accessibilityLabel("Set \(mode.title) shortcut")
             .accessibilityValue(shortcuts.shortcuts[mode]?.keycaps.joined() ?? "Unassigned")
             .help("Press a shortcut, Delete to clear, or Esc to cancel.")
+            if shortcuts.shortcuts[mode] != nil {
+                Button("Clear") { shortcuts.clear(mode) }
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Clear \(mode.title) shortcut")
+                    .help("Remove this shortcut.")
+            }
         }
-        .padding(12)
     }
 
     private var smartCaptureControls: some View {
