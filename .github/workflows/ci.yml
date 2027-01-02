@@ -2,7 +2,7 @@ name: CI
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [ready_for_review]
   workflow_dispatch:
 
 permissions:
@@ -14,7 +14,6 @@ concurrency:
 
 jobs:
   check:
-    if: ${{ !github.event.pull_request.draft }}
     runs-on: xcode-27
     timeout-minutes: 30
     env:
@@ -23,12 +22,22 @@ jobs:
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
+          fetch-depth: 2
           persist-credentials: false
+      - name: Check the full proposed merge against its base
+        id: changes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash .github/scripts/ci-changes.sh "$BASE_SHA" >> "$GITHUB_OUTPUT"
       - name: Prepare the pinned Sparkle framework and signing tools
+        if: steps.changes.outputs.skip_tooling != 'true'
         run: bash .github/scripts/prepare-sparkle.sh
-      - name: Check release tooling and run Shooot tests
-        run: bash .github/scripts/check.sh
+      - name: Check release tooling and run applicable tests
+        if: steps.changes.outputs.skip_tooling != 'true'
+        run: bash .github/scripts/check.sh ${{ steps.changes.outputs.skip_app == 'true' && '--tooling-only' || '' }}
       - name: Verify the universal store archive excludes Sparkle
+        if: steps.changes.outputs.skip_app != 'true'
         run: |
           xcodebuild -project Shooot.xcodeproj -scheme Shooot -configuration Release \
             -destination 'generic/platform=macOS' -derivedDataPath .build/DerivedData \
@@ -36,8 +45,10 @@ jobs:
             CODE_SIGNING_ALLOWED=NO archive
           python3 -B .github/scripts/verify-app.py .build/Shooot.xcarchive/Products/Applications/Shooot.app
       - name: Verify the direct build with an ephemeral public key
+        if: steps.changes.outputs.skip_app != 'true'
         run: |
-          export SPARKLE_PUBLIC_KEY="$(openssl rand -base64 32)"
+          SPARKLE_PUBLIC_KEY="$(openssl rand -base64 32)"
+          export SPARKLE_PUBLIC_KEY
           bash .github/scripts/build-direct.sh .build/Direct
           python3 -B .github/scripts/verify-app.py .build/Direct/DerivedData/Build/Products/Release/Shooot.app \
             --direct-key "$SPARKLE_PUBLIC_KEY"

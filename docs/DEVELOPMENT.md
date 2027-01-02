@@ -1,5 +1,54 @@
 # Developing Shooot
 
+## Topic pull requests
+
+Use one temporary `dev` branch for the next release. Start each topic from
+the latest remote `dev` when it exists, or from the latest remote `main`
+between releases. This applies to features, routine fixes, refactors, docs
+and CI changes.
+
+1. [Validate locally](#validation), push your topic over SSH and check the
+   remote again before opening a PR. If `dev` is absent, fetch the latest
+   `main` and create `dev` with an empty lease. With an SSH `origin`, use
+   `git fetch origin main` followed by
+   `git push --force-with-lease=refs/heads/dev: origin FETCH_HEAD:refs/heads/dev`.
+   The empty lease requires the remote branch to be absent. If another
+   worktree created it first, fetch and reuse it. Never reset or rebase
+   the shared branch. If creation fails and `dev` is still missing, stop.
+2. Open a non-draft PR with an explicit base, for example
+   `gh pr create --base dev --head "$(git branch --show-current)"`.
+   Resolve conflicts on the topic branch.
+3. Verify the base and wait for required checks and reviews. Use **Create
+   a merge commit** and verify the result on `dev`. This completes the change.
+
+Only [stable releases and urgent hotfixes](RELEASING.md#release-workflow)
+target `main`. Publishing is a separate manual action.
+
+## Validation
+
+[CI](../.github/workflows/ci.yml) runs on the transition from draft to
+**Ready for review**. Opening a non-draft PR, pushing more commits and
+merging into `dev` do not trigger a run. For `dev` or `hotfix/*` into `main`,
+open a draft PR and mark it ready. If the head changes, convert it back
+to draft and mark it ready again. Wait for the check on the new commit.
+
+The [path check](../.github/scripts/ci-changes.sh) compares the full proposed
+merge with its base, counting both sides of a rename.
+
+| Changes in the PR | Checks |
+| --- | --- |
+| Only root Markdown, `docs/`, `LICENSE`, `.gitignore` or the actionlint config | Skip tests and builds |
+| Workflows, CI helpers or release-only tooling such as version planning and feed publishing, optionally with docs | Shell syntax and Python tooling tests, including Sparkle signatures |
+| App code, resources, tests, Xcode project, build scripts, unknown paths or an unavailable diff | Tooling checks, unsigned Xcode tests, universal store archive and direct build verification |
+
+Run **Actions → CI → Run workflow** for all checks on a chosen branch.
+Release validation always tests the tagged code. For local changes, check
+documentation links, run `bash .github/scripts/check.sh --tooling-only` for
+release scripts and use the unsigned test command below for app changes.
+To include the Sparkle signing test, first set
+`export SPARKLE_DIR="$PWD/.build/sparkle"` and run
+`bash .github/scripts/prepare-sparkle.sh`.
+
 ## Run and test
 
 Open [Shooot.xcodeproj](../Shooot.xcodeproj), select **Shooot** and **My Mac**,
