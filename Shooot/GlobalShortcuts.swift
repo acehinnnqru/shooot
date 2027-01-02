@@ -6,8 +6,6 @@ struct CaptureShortcut: Codable, Equatable {
     let keyCode: UInt16
     let modifiers: UInt32
 
-    static let quickCapture = CaptureShortcut(keyCode: UInt16(kVK_ANSI_4), modifiers: UInt32(controlKey | shiftKey))
-
     init(keyCode: UInt16, modifiers: UInt32) {
         self.keyCode = keyCode
         self.modifiers = modifiers
@@ -116,8 +114,6 @@ final class GlobalShortcuts: NSObject, ObservableObject {
         if let data = defaults.data(forKey: defaultsKey),
            let saved = try? JSONDecoder().decode([String: CaptureShortcut].self, from: data) {
             for mode in CaptureMode.allCases { shortcuts[mode] = saved[mode.rawValue] }
-        } else {
-            shortcuts[.area] = .quickCapture
         }
         registerAll()
         NotificationCenter.default.addObserver(self, selector: #selector(layoutChanged),
@@ -153,7 +149,8 @@ final class GlobalShortcuts: NSObject, ObservableObject {
         errorBeforeRecording = errors[mode]
         errors[mode] = nil
         recording = mode
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseDown, .rightMouseDown]) { [weak self] event in
+        // Keep Cancel in place for mouse-down so the click can't hit Clear or Set Shortcut underneath.
+        monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .leftMouseUp, .rightMouseDown]) { [weak self] event in
             guard let self, let mode = self.recording else { return event }
             guard event.type == .keyDown else {
                 self.cancelRecording()
@@ -225,7 +222,7 @@ final class GlobalShortcuts: NSObject, ObservableObject {
         return true
     }
 
-    private func clear(_ mode: CaptureMode) {
+    func clear(_ mode: CaptureMode) {
         if let old = registrations.removeValue(forKey: mode) { UnregisterEventHotKey(old.ref) }
         shortcuts[mode] = nil
         persist()

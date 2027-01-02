@@ -2,7 +2,7 @@
 
 **Design proposal for macOS 14 and later**
 
-Press **⌃⇧4**, drag across part of the screen, then paste. The image is already on the clipboard. A thumbnail appears briefly in the lower-right corner. Click it to take a closer look, or keep working and let it disappear. Saving to disk is opt-in.
+Choose **Capture Area…** from the menu bar, drag the crosshair across part of the screen, then paste. The image is already on the clipboard. A thumbnail appears briefly in the lower-right corner. Click it to take a closer look, or keep working and let it disappear. Saving to disk is opt-in.
 
 ## Menu bar
 
@@ -15,7 +15,7 @@ Launch straight into the menu bar with a monochrome viewfinder icon. Use the nat
 | **Capture All Displays** | One PNG arranged like the displays in macOS Display settings. Preserve offsets, leave gaps transparent, and include a mirrored display only once. With one display, the result matches Capture This Display. |
 | **Capture Focused Window** | The window that had keyboard focus immediately before the shortcut or menu interaction. The pointer can be on a different display. If the window disappears or no eligible window has focus, show brief feedback and end the capture. |
 
-Quick Capture is the global shortcut for **Capture Area…**. Give it **⌃⇧4** by default. Leave the other three shortcuts unassigned until the user chooses them. Menu commands work even with every shortcut cleared. Exclude the pointer, Shooot windows, the open menu, selection overlays and thumbnails from the image.
+Leave all global capture shortcuts unassigned until the user chooses them. Menu commands work even with every shortcut cleared. Exclude the pointer, Shooot windows, the open menu, selection overlays and thumbnails from the image.
 
 ## Settings
 
@@ -23,7 +23,7 @@ Follow the single scrolling column in Pasket’s `ShortcutSettingsView.swift`. A
 
 Use the classic HUD material from `PasketSurface` in `ContentView.swift` for the macOS 14 design. Give the panel a continuous 20 pt corner radius. Shooot omits the ornamental outer stroke. Inset the content 18 pt horizontally and 16 pt vertically. Separate groups with 24 pt of space. Group rows on a faint 3.5% primary-color fill with 10 pt corners and 12 pt row padding. Use 12 pt section headings, 13 pt medium row titles, and 11 pt secondary text only where it explains a choice.
 
-**Keyboard shortcuts** has four rows in menu order. Use a leading symbol for each command. At the right, display each assigned key in its own 22 pt-high monospaced keycap, spaced 4 pt apart, or show **+ Set Shortcut**. Buttons sit on a clear background at rest and gain a subtle fill on hover or press. Keep a visible keyboard focus ring. Click to record, press Delete to clear, or press Esc to cancel editing. If the new binding is duplicated or cannot be registered, keep the previous working binding and explain the conflict in that row. The area selector shows the hint **Drag to capture · Esc to cancel**.
+**Keyboard shortcuts** has four rows in menu order. Use a leading symbol for each command. At the right, display each assigned key in its own 22 pt-high monospaced keycap, spaced 4 pt apart, or show **+ Set Shortcut**. Buttons sit on a clear background at rest and gain a subtle fill on hover or press. Keep a visible keyboard focus ring. Click to record a shortcut. Click **Cancel** or press Esc to keep the previous binding. Click **Clear** next to a shortcut or press Delete while editing to remove it. If the new binding is duplicated or cannot be registered, keep the previous working binding and explain the conflict in that row. The area selector shows the hint **Drag to capture · Esc to cancel**.
 
 **After capture** uses the same left-aligned labels and trailing controls.
 

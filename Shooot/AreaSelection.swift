@@ -239,6 +239,8 @@ final class AreaSelection: NSObject {
 
     private func run() async -> CaptureSelection? {
         guard !Task.isCancelled else { return nil }
+        let previousCursor = NSCursor.current
+        defer { previousCursor.set() }
         return await withCheckedContinuation { continuation in
             completion = continuation
             let mouse = NSEvent.mouseLocation
@@ -279,6 +281,7 @@ final class AreaSelection: NSObject {
             }
             guard let active = keyPanel ?? panels.first else { finish(nil); return }
             active.makeKeyAndOrderFront(nil)
+            NSCursor.crosshair.set()
             updatePointer()
             NotificationCenter.default.addObserver(self, selector: #selector(displaysChanged),
                                                    name: NSApplication.didChangeScreenParametersNotification, object: nil)
@@ -308,7 +311,7 @@ final class AreaSelection: NSObject {
         guard isSmart, recordShortcutEnabled else { return }
         mode = recordsSelection ? .screenshot : .recording
         cancelRecordingHold()
-        redraw(updatingCursors: false)
+        redraw()
     }
 
     fileprivate func updateRecordingHold(for target: SelectionTarget?, at pointer: CGPoint) {
@@ -323,7 +326,7 @@ final class AreaSelection: NSObject {
         let wasHolding = isHoldingToRecord
         recordingHoldTask?.cancel()
         recordingHold = (target, pointer)
-        if !wasHolding { redraw(updatingCursors: false) }
+        if !wasHolding { redraw() }
         recordingHoldTask = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(delay)) } catch { return }
             guard !Task.isCancelled else { return }
@@ -336,7 +339,7 @@ final class AreaSelection: NSObject {
         recordingHoldTask?.cancel()
         recordingHoldTask = nil
         recordingHold = nil
-        if completion != nil { redraw(updatingCursors: false) }
+        if completion != nil { redraw() }
     }
 
     private func completeRecordingHold() {
@@ -375,10 +378,9 @@ final class AreaSelection: NSObject {
             analyzeDisplay(canvas.displayID)
             let target = smartTarget(at: local, desktopPoint: point, origin: origin, on: canvas)
             guard target != smartHighlight || pointerDisplay != canvas.displayID else { return }
-            let cursorChanged = (smartHighlight == nil) != (target == nil) || pointerDisplay != canvas.displayID
             smartHighlight = target
             pointerDisplay = canvas.displayID
-            redraw(updatingCursors: cursorChanged)
+            redraw()
             return
         }
         guard pointerDisplay != canvas.displayID else { return }
@@ -452,11 +454,9 @@ final class AreaSelection: NSObject {
         redraw()
     }
 
-    private func redraw(updatingCursors: Bool = true) {
+    private func redraw() {
         for panel in panels {
-            guard let view = panel.canvas else { continue }
-            if updatingCursors { panel.invalidateCursorRects(for: view) }
-            view.needsDisplay = true
+            panel.canvas?.needsDisplay = true
         }
     }
 }
@@ -558,12 +558,21 @@ private final class SelectionCanvas: NSView {
 
     override func resetCursorRects() {
         super.resetCursorRects()
-        let smartClick = area?.pointerDisplay == displayID && area?.smartHighlight != nil && area?.dragDisplay == nil
-        addCursorRect(bounds, cursor: smartClick ? .pointingHand : .crosshair)
+        addCursorRect(bounds, cursor: .crosshair)
     }
 
-    override func mouseMoved(with event: NSEvent) { area?.updatePointer() }
-    override func mouseEntered(with event: NSEvent) { area?.updatePointer() }
+    // Cursor rects alone don't cover non-key panels on other displays.
+    private func showCrosshair() {
+        if NSCursor.current != .crosshair { NSCursor.crosshair.set() }
+    }
+
+    private func trackPointer(at position: CGPoint? = nil) {
+        showCrosshair()
+        area?.updatePointer(at: position)
+    }
+
+    override func mouseMoved(with event: NSEvent) { trackPointer() }
+    override func mouseEntered(with event: NSEvent) { trackPointer() }
     override func mouseExited(with event: NSEvent) { area?.updatePointer() }
 
     override func keyDown(with event: NSEvent) {
@@ -586,7 +595,7 @@ private final class SelectionCanvas: NSView {
     override func mouseDown(with event: NSEvent) {
         guard let area else { return }
         let pointer = window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
-        area.updatePointer(at: pointer)
+        trackPointer(at: pointer)
         let point = clamped(convert(event.locationInWindow, from: nil))
         start = point
         pressedTarget = area.smartHighlight?.target
@@ -602,7 +611,8 @@ private final class SelectionCanvas: NSView {
 
     override func mouseDragged(with event: NSEvent) {
         guard let area else { return }
-        guard let start else { area.updatePointer(); return }
+        guard let start else { trackPointer(); return }
+        showCrosshair()
         let location = convert(event.locationInWindow, from: nil)
         let pointer = window?.convertPoint(toScreen: event.locationInWindow) ?? NSEvent.mouseLocation
         if area.dragDisplay == nil {

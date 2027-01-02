@@ -13,7 +13,7 @@
         <div class="setting">
           <i data-lucide="scan" aria-hidden="true"></i>
           <span class="name">Capture Area<span class="detail">Drag to select.</span></span>
-          <button type="button" class="control key" aria-label="Set Capture Area shortcut"><kbd>⌃</kbd><kbd>⇧</kbd><kbd>4</kbd></button>
+          <button type="button" class="control key" aria-label="Set Capture Area shortcut">+ Set Shortcut</button>
         </div>
         <div class="setting">
           <i data-lucide="monitor" aria-hidden="true"></i>
@@ -154,8 +154,21 @@
   const keys = [...root.querySelectorAll(".key")];
   const state = {
     copy: true, preview: "Thumbnail", corner: "Bottom Right",
-    save: false, folder: "", shortcuts: ["⌃⇧4", "", "", ""]
+    save: false, folder: "", shortcuts: keys.map(() => "")
   };
+  const clearButtons = keys.map((key, index) => {
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "control";
+    clear.textContent = "Clear";
+    clear.onclick = () => {
+      state.shortcuts[index] = "";
+      remember();
+      key.focus();
+    };
+    key.after(clear);
+    return clear;
+  });
   let recording = -1;
   let choosing = false;
   let enableAfterChoice = false;
@@ -170,10 +183,13 @@
     get("choose").setAttribute("aria-expanded", String(choosing));
     keys.forEach((key, i) => {
       const shortcut = state.shortcuts[i];
-      key.setAttribute("aria-label", key.closest(".setting").querySelector(".name").firstChild.textContent +
-        (shortcut ? " shortcut, " + shortcut : ", set shortcut"));
+      const name = key.closest(".setting").querySelector(".name").firstChild.textContent;
+      clearButtons[i].hidden = i === recording || !shortcut;
+      clearButtons[i].setAttribute("aria-label", "Clear " + name + " shortcut");
+      key.setAttribute("aria-label", i === recording ? "Cancel setting " + name + " shortcut" :
+        name + (shortcut ? " shortcut, " + shortcut : ", set shortcut"));
       if (i === recording || !shortcut) {
-        key.textContent = i === recording ? "Press keys…" : "+ Set Shortcut";
+        key.textContent = i === recording ? "Cancel" : "+ Set Shortcut";
         return;
       }
       key.replaceChildren(...Array.from(shortcut, symbol => {
@@ -195,7 +211,7 @@
       preview: ["Off", "Thumbnail", "Window"],
       folder: ["", "Pictures", "Documents"], corner: ["Top Left", "Top Right", "Bottom Left", "Bottom Right"]
     })) if (allowed.includes(saved[key])) state[key] = saved[key];
-    if (Array.isArray(saved.shortcuts) && saved.shortcuts.length === 4 &&
+    if (Array.isArray(saved.shortcuts) && saved.shortcuts.length === keys.length &&
         saved.shortcuts.every(key => typeof key === "string")) state.shortcuts = [...saved.shortcuts];
     render();
   }
@@ -259,38 +275,43 @@
     remember();
   };
   get("cancel").onclick = closePicker;
+  function cancelRecording() {
+    recording = -1;
+    get("key-feedback").textContent = "";
+    render();
+  }
   keys.forEach((button, index) => {
+    button.onmousedown = e => {
+      if (recording === index) e.preventDefault();
+    };
     button.onclick = () => {
+      if (recording === index) return cancelRecording();
+      button.focus();
       recording = index;
       button.closest(".setting").after(get("key-feedback"));
       get("key-feedback").textContent = "Press a shortcut. Delete clears it. Esc cancels.";
       render();
     };
-    button.onblur = () => {
-      recording = -1;
-      get("key-feedback").textContent = "";
-      render();
-    };
+    button.onblur = cancelRecording;
     button.onkeydown = e => {
       if (recording !== index || e.key === "Tab") return;
       e.preventDefault();
       e.stopPropagation();
       if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return;
-      if (e.key !== "Escape") {
-        const clear = ["Delete", "Backspace"].includes(e.key);
-        const modifiers = (e.ctrlKey ? "⌃" : "") + (e.altKey ? "⌥" : "") +
-          (e.shiftKey ? "⇧" : "") + (e.metaKey ? "⌘" : "");
-        if (!clear && (!modifiers || e.key.length !== 1)) {
-          get("key-feedback").textContent = "Use a modifier with a letter, number or symbol.";
-          return;
-        }
-        const shortcut = clear ? "" : modifiers + e.key.toUpperCase();
-        if (shortcut && state.shortcuts.some((key, i) => key === shortcut && i !== index)) {
-          get("key-feedback").textContent = "Another capture command already uses this shortcut.";
-          return;
-        }
-        state.shortcuts[index] = shortcut;
+      if (e.key === "Escape") return cancelRecording();
+      const clear = ["Delete", "Backspace"].includes(e.key);
+      const modifiers = (e.ctrlKey ? "⌃" : "") + (e.altKey ? "⌥" : "") +
+        (e.shiftKey ? "⇧" : "") + (e.metaKey ? "⌘" : "");
+      if (!clear && (!modifiers || e.key.length !== 1)) {
+        get("key-feedback").textContent = "Use a modifier with a letter, number or symbol.";
+        return;
       }
+      const shortcut = clear ? "" : modifiers + e.key.toUpperCase();
+      if (shortcut && state.shortcuts.some((key, i) => key === shortcut && i !== index)) {
+        get("key-feedback").textContent = "Another capture command already uses this shortcut.";
+        return;
+      }
+      state.shortcuts[index] = shortcut;
       recording = -1;
       get("key-feedback").textContent = "";
       remember();
