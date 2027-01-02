@@ -40,6 +40,13 @@ class ReleaseVersion:
 class ReleaseRecord:
     release: ReleaseVersion
     build: int
+    # New test tags point at a version-only child of the tested dev commit.
+    tag_only: bool = False
+
+    @property
+    def source(self):
+        ref = f"refs/tags/{self.release.tag}"
+        return ref + "^" if self.tag_only else ref
 
 
 def parse_tag(tag):
@@ -108,18 +115,29 @@ def bump_versions(source, kind, channel, history):
     test_number = 1 if channel == "test" else 0
     if history:
         previous = history[-1]
-        if (version, build) != (previous.release.version, previous.build):
-            raise ValueError("Project version/build must match the latest release tag before bumping.")
+        # The branch still has its last stable or legacy inline test version.
+        # A repository starting with tag-only tests retains its initial build.
+        anchor = next((item for item in reversed(history) if not item.tag_only), None)
+        expected = ((anchor.release.version, anchor.build) if anchor
+                    else (history[0].release.version, history[0].build - 1))
+        if (version, build) != expected:
+            raise ValueError("Project version/build must match the latest release tag on the branch before bumping.")
+        build = previous.build
+        base = previous.release.base
         if previous.release.stable:
             base = next_base(base, kind)
         elif channel == "test":
             test_number = previous.release.test_number + 1
     release = ReleaseVersion(base, stable=channel == "stable", test_number=test_number)
-    record = ReleaseRecord(release, build + 1)
+    record = ReleaseRecord(release, build + 1, tag_only=channel == "test")
     validate_history([*history, record])
-    for name, value in (("MARKETING_VERSION", release.version), ("CURRENT_PROJECT_VERSION", str(record.build))):
+    return set_versions(source, record), record
+
+
+def set_versions(source, record):
+    for name, value in (("MARKETING_VERSION", record.release.version), ("CURRENT_PROJECT_VERSION", str(record.build))):
         source = setting_pattern(name).sub(lambda match: match[1] + value + match[3], source)
-    return source, record
+    return source
 
 
 def check_tag(source, tag, history):
@@ -134,32 +152,63 @@ def check_tag(source, tag, history):
         raise ValueError("A new release tag cannot precede an existing release.")
     # Old tags remain retryable even after newer versions have been released.
     preceding = [record for record in history if record.release < release]
-    record = ReleaseRecord(release, build)
+    record = existing or ReleaseRecord(release, build, tag_only=not release.stable)
     validate_history([*preceding, record])
     return record
 
 
 def git(*arguments):
-    return subprocess.run(["git", *arguments], text=True, capture_output=True, check=True).stdout.strip()
+    return subprocess.run(["git", *arguments], text=True, capture_output=True, check=True).stdout
 
 
 def load_history(project):
     project_path = project.resolve().relative_to(Path.cwd().resolve()).as_posix()
     history = []
-    for tag in git("tag", "--list", "v*").splitlines():
+    tags = git("tag", "--list", "v*",
+               "--format=%(refname:strip=2) %(trailers:key=Shooot-Test-Source,valueonly,separator=%x2C)")
+    for line in tags.splitlines():
+        tag, _, parent = line.partition(" ")
         release = parse_tag(tag)
-        version, build = read_versions(git("show", f"refs/tags/{tag}:{project_path}"))
+        ref = f"refs/tags/{tag}"
+        content = git("show", f"{ref}:{project_path}")
+        version, build = read_versions(content)
         if version != release.version:
             raise ValueError(f"Tag {tag} does not match its committed project version.")
-        history.append(ReleaseRecord(release, build))
+        record = ReleaseRecord(release, build, tag_only=bool(parent))
+        if parent:
+            if release.stable or git("log", "-1", "--format=%P", ref).split() != [parent]:
+                raise ValueError(f"{tag} must identify its sole parent as the test source.")
+            original = git("show", f"{parent}:{project_path}")
+            changes = git("diff", "--name-only", "--no-renames", parent, ref).splitlines()
+            # --summary also catches file mode changes hidden by --name-only.
+            if (changes != [project_path] or set_versions(original, record) != content
+                    or git("diff", "--summary", parent, ref)):
+                raise ValueError(f"{tag} must change only the project version settings.")
+        history.append(record)
     return sorted(history, key=lambda record: record.release)
 
 
-def verify_ancestry(history):
+def verify_ancestry(history, source="HEAD"):
     for before, after in zip(history, history[1:]):
-        git("merge-base", "--is-ancestor", f"refs/tags/{before.release.tag}", f"refs/tags/{after.release.tag}")
+        git("merge-base", "--is-ancestor", before.source, after.source)
     if history:
-        git("merge-base", "--is-ancestor", f"refs/tags/{history[-1].release.tag}", "HEAD")
+        latest = history[-1]
+        try:
+            git("merge-base", "--is-ancestor", latest.source, source)
+        except subprocess.CalledProcessError as error:
+            if error.returncode == 1 and latest.tag_only:
+                raise ValueError(f"Merge the source of {latest.release.tag} into the release branch first.") from error
+            raise
+
+
+def verify_release_source(record):
+    # A promoted test can be retried after the temporary dev branch is gone.
+    branches = ["refs/remotes/origin/main"]
+    if record.tag_only:
+        branches.append("refs/remotes/origin/dev")
+    refs = git("for-each-ref", "--format=%(refname)", "--contains", record.source, *branches).splitlines()
+    if not set(branches).intersection(refs):
+        raise ValueError(f"The source of {record.release.tag} must be on {' or '.join(branches)}.")
 
 
 def main():
@@ -167,9 +216,14 @@ def main():
     parser.add_argument("command", choices=("read", "bump", "check"))
     parser.add_argument("value", nargs="?")
     parser.add_argument("--channel", choices=CHANNELS, default="test")
+    checks = parser.add_mutually_exclusive_group()
+    checks.add_argument("--source", default="HEAD", help="Commit being released before the version bump")
+    checks.add_argument("--release", action="store_true", help="Require the tagged source to be on a release branch")
     parser.add_argument("--project", type=Path, default=PROJECT)
     parser.add_argument("--github-output", type=Path)
     args = parser.parse_args()
+    if args.release and args.command != "check":
+        parser.error("--release is only valid for check")
     try:
         source = args.project.read_text()
         if args.command == "read":
@@ -180,12 +234,14 @@ def main():
             if args.command == "bump":
                 if args.value not in ("major", "minor", "patch"):
                     parser.error("bump requires major, minor, or patch")
-                verify_ancestry(history)
+                verify_ancestry(history, args.source)
                 updated, record = bump_versions(source, args.value, args.channel, history)
                 args.project.write_text(updated)
             else:
                 record = check_tag(source, args.value or "", history)
-                verify_ancestry([item for item in history if item.release < record.release])
+                verify_ancestry([item for item in history if item.release < record.release], args.source)
+                if args.release:
+                    verify_release_source(record)
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
         detail = error.stderr if isinstance(error, subprocess.CalledProcessError) else str(error)
         parser.error(detail or str(error))

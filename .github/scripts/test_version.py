@@ -4,6 +4,7 @@
 from contextlib import redirect_stderr, redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -30,8 +31,8 @@ Release = {
 """
 
 
-def record(tag, build):
-    return ReleaseRecord(parse_tag(tag), build)
+def record(tag, build, tag_only=False):
+    return ReleaseRecord(parse_tag(tag), build, tag_only)
 
 
 def source_for(release):
@@ -73,11 +74,29 @@ class VersionTests(unittest.TestCase):
         for build, (channel, tag) in enumerate(steps, 43):
             # A major selection is ignored while testing the current version.
             kind = "major" if build in (44, 45) else "patch"
-            source, result = bump_versions(source, kind, channel, history)
+            updated, result = bump_versions(source, kind, channel, history)
             self.assertEqual(result.release.tag, tag)
-            self.assertEqual(read_versions(source), (tag[1:].split("-")[0], build))
-            self.assertEqual(check_tag(source, tag, history), result)
+            self.assertEqual(read_versions(updated), (tag[1:].split("-")[0], build))
+            self.assertEqual(check_tag(updated, tag, history), result)
             history.append(result)
+            if channel == "stable":
+                source = updated
+
+    def test_first_tag_only_cycle_and_migration_from_inline_test(self):
+        for history in ([], [record("v1.9.9-test.1", 42)]):
+            _, first = bump_versions(SOURCE, "major", "test", history)
+            tag = "v1.9.9-test.2" if history else "v1.9.9-test.1"
+            self.assertEqual(first, record(tag, 43, tag_only=True))
+            _, second = bump_versions(SOURCE, "patch", "test", history + [first])
+            self.assertEqual(second.release.test_number, first.release.test_number + 1)
+            _, stable = bump_versions(SOURCE, "minor", "stable", history + [first, second])
+            self.assertEqual(stable, record("v1.9.9", 45))
+
+    def test_tag_only_version_must_not_land_on_the_branch(self):
+        history = [record("v1.9.9", 42), record("v1.10.0-test.1", 43, tag_only=True)]
+        for channel in version.CHANNELS:
+            with self.assertRaisesRegex(ValueError, "latest release tag"):
+                bump_versions(source_for(history[-1]), "patch", channel, history)
 
     def test_stable_can_ship_without_test_releases(self):
         source, first = bump_versions(SOURCE, "major", "stable", [])
@@ -200,6 +219,71 @@ class VersionTests(unittest.TestCase):
         with patch("version.git", side_effect=subprocess.CalledProcessError(1, ["git", "merge-base"])):
             with self.assertRaises(subprocess.CalledProcessError):
                 version.verify_ancestry(history)
+
+    def test_rejects_invalid_test_sources_and_unrelated_changes(self):
+        test = record("v1.10.0-test.1", 43, tag_only=True)
+        tags = test.release.tag + " parent"
+        content = source_for(test)
+        path = str(version.PROJECT)
+        for replies in ([tags, content, "other"], [tags, content, "parent other"],
+                        [tags, content, "parent", SOURCE, path + "\nextra-file"],
+                        [tags, content + "// unrelated edit", "parent", SOURCE, path],
+                        [tags, content, "parent", SOURCE, path, "mode change 100644 => 100755"],
+                        ["v1.10.0 parent", content]):
+            with patch("version.git", side_effect=replies), self.assertRaises(ValueError):
+                version.load_history(version.PROJECT)
+
+    def test_stable_and_inline_tests_must_be_on_main(self):
+        for release in (record("v1.9.9", 42), record("v1.9.9-test.1", 42)):
+            with patch("version.git", return_value="refs/remotes/origin/dev"):
+                with self.assertRaisesRegex(ValueError, "origin/main"):
+                    version.verify_release_source(release)
+
+    def test_dev_source_must_be_merged_before_promotion_and_remains_retryable(self):
+        with tempfile.TemporaryDirectory() as directory:
+            env = {"PATH": os.environ["PATH"], "HOME": directory,
+                   "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
+
+            def git(*args):
+                command = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", *args]
+                return subprocess.check_output(command, cwd=directory, env=env, text=True).strip()
+
+            def run(*args, error=None):
+                command = [sys.executable, "-B", str(Path(version.__file__).resolve()), *args]
+                result = subprocess.run(command, cwd=directory, env=env, text=True, capture_output=True)
+                if error:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(error, result.stderr)
+                else:
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    return json.loads(result.stdout)
+
+            git("init", "-q")
+            project = Path(directory) / version.PROJECT
+            project.parent.mkdir()
+            project.write_text(SOURCE)
+            git("add", str(version.PROJECT))
+            git("commit", "-qm", "Legacy version")
+            git("tag", "v1.9.9-test.1")
+            main, dev = "refs/remotes/origin/main", "refs/remotes/origin/dev"
+            git("update-ref", main, "HEAD")
+            git("commit", "-qm", "Feature", "--allow-empty")
+            parent = git("rev-parse", "HEAD")
+            tag = run("bump", "minor", "--source", parent)["tag"]
+            self.assertEqual(tag, "v1.9.9-test.2")
+            git("commit", "-qam", "Version", "-m", f"Shooot-Test-Source: {parent}")
+            git("tag", tag)
+            run("check", tag, "--release", error="origin/dev")
+            git("update-ref", dev, parent)
+            run("check", tag, "--release")
+            project.write_text(SOURCE)
+            stable = ("bump", "patch", "--channel", "stable", "--source", main)
+            run(*stable, error="Merge the source")
+            git("update-ref", main, parent)
+            git("update-ref", "-d", dev)
+            self.assertEqual(run(*stable)["build"], 44)
+            git("restore", str(version.PROJECT))
+            run("check", tag, "--release")
 
     def test_cli_defaults_to_test_and_emits_exact_tag_and_message(self):
         with tempfile.TemporaryDirectory(prefix="shooot-version-test-") as directory:

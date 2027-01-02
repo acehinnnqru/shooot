@@ -1,11 +1,11 @@
 name: Bump version and release
-run-name: Release ${{ inputs.channel }} (${{ inputs.bump }} for a new cycle)
+run-name: Release ${{ inputs.channel }} from ${{ inputs.channel == 'test' && 'dev' || 'main' }} (${{ inputs.bump }})
 
 on:
   workflow_dispatch:
     inputs:
       channel:
-        description: Release channel (stable also publishes the Sparkle update)
+        description: Run on main. Test publishes dev. Stable publishes main.
         type: choice
         required: true
         default: test
@@ -13,7 +13,7 @@ on:
           - test
           - stable
       bump:
-        description: Version increment (only applies after a stable release)
+        description: Version increment after a stable release (ignored during a test cycle)
         type: choice
         required: true
         default: patch
@@ -42,12 +42,13 @@ jobs:
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       message: ${{ steps.version.outputs.message }}
-      tree: ${{ steps.preview.outputs.tree }}
+      tree: ${{ steps.version.outputs.tree }}
+      source: ${{ steps.version.outputs.source }}
     steps:
       - name: Require the default branch
         run: |
-          if [[ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]]; then
-            echo '::error::Run this workflow on the repository default branch.'
+          if [[ "$DEFAULT_BRANCH" != main || "$GITHUB_REF" != refs/heads/main ]]; then
+            echo '::error::Run this workflow on main, including for dev test releases.'
             exit 1
           fi
 
@@ -57,31 +58,31 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Calculate and apply the version bump
+      - name: Prepare the version on the selected source
         id: version
-        run: python3 .github/scripts/version.py bump "$BUMP" --channel "$CHANNEL" --github-output "$GITHUB_OUTPUT"
+        run: bash .github/scripts/prepare-version.sh
 
-      - name: Validate and preview the exact commit
-        id: preview
+      - name: Preview the exact commit
         env:
           TAG: ${{ steps.version.outputs.tag }}
           COMMIT_MESSAGE: ${{ steps.version.outputs.message }}
+          SOURCE: ${{ steps.version.outputs.source }}
         run: |
-          if git show-ref --verify --quiet "refs/tags/$TAG"; then
-            echo "::error::Tag $TAG already exists."
-            exit 1
-          fi
-          python3 .github/scripts/version.py check "$TAG"
-          git add Shooot.xcodeproj/project.pbxproj
-          echo "tree=$(git write-tree)" >> "$GITHUB_OUTPUT"
           {
             printf '## Proposed release %s\n\n' "$TAG"
-            printf 'Base commit: `%s`\n\n' "$GITHUB_SHA"
-            printf 'Commit message: `%s`\n\n' "$COMMIT_MESSAGE"
-            printf '```text\n'
-            git status --short
-            printf '```\n\n```diff\n'
-            git diff --cached
+            printf 'Source commit %s\n\n' "$SOURCE"
+            if [[ "$CHANNEL" == test ]]; then
+              echo 'Push the test tag only. Leave dev and main unchanged.'
+            else
+              echo 'Push the version commit to main together with its tag.'
+            fi
+            printf '\n### Commit message\n\n```text\n%s\n' "$COMMIT_MESSAGE"
+            if [[ "$CHANNEL" == test ]]; then
+              printf '\nShooot-Test-Source: %s\n' "$SOURCE"
+            fi
+            printf '```\n\n'
+            printf '```diff\n'
+            git diff --cached "$SOURCE"
             printf '```\n'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -125,38 +126,52 @@ jobs:
           persist-credentials: true
 
       - name: Recreate the validated change
-        run: python3 .github/scripts/version.py bump "$BUMP" --channel "$CHANNEL"
+        id: version
+        run: bash .github/scripts/prepare-version.sh
 
-      - name: Commit and push the version and tag together
-        id: push
+      - name: Commit the validated version and push the release
         env:
           TAG: ${{ needs.prepare.outputs.tag }}
           COMMIT_MESSAGE: ${{ needs.prepare.outputs.message }}
           EXPECTED_TREE: ${{ needs.prepare.outputs.tree }}
+          SOURCE: ${{ needs.prepare.outputs.source }}
+          RECREATED_SOURCE: ${{ steps.version.outputs.source }}
+          RECREATED_TAG: ${{ steps.version.outputs.tag }}
         run: |
+          set -euo pipefail
           checkout_ssh_command=$(git config --local --get core.sshCommand)
           export GIT_SSH_COMMAND="$checkout_ssh_command -F none -o IdentitiesOnly=yes -o IdentityAgent=none"
 
-          python3 .github/scripts/version.py check "$TAG"
-          git add Shooot.xcodeproj/project.pbxproj
-          if [[ "$(git write-tree)" != "$EXPECTED_TREE" ]]; then
-            echo '::error::The staged content differs from the validated preview.'
+          if [[ "$SOURCE" != "$RECREATED_SOURCE" || "$TAG" != "$RECREATED_TAG" || "$(git write-tree)" != "$EXPECTED_TREE" ]]; then
+            echo '::error::The source, tag or staged content differs from the validated preview.'
             exit 1
           fi
-          remote_head=$(git ls-remote origin "refs/heads/$DEFAULT_BRANCH" | cut -f1)
-          if [[ "$remote_head" != "$GITHUB_SHA" ]]; then
-            echo '::error::The default branch changed. Start a new workflow run to validate the latest code.'
+          refs=$(git ls-remote origin refs/heads/main refs/heads/dev "refs/tags/$TAG")
+          if [[ "$(awk '$2 == "refs/heads/main" {print $1}' <<< "$refs")" != "$GITHUB_SHA" ]]; then
+            echo '::error::main changed. Start a new workflow run.'
             exit 1
           fi
-          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+          if [[ "$CHANNEL" == test && "$(awk '$2 == "refs/heads/dev" {print $1}' <<< "$refs")" != "$SOURCE" ]]; then
+            echo '::error::dev changed. Start a new workflow run.'
+            exit 1
+          fi
+          if grep -Fq "refs/tags/$TAG" <<< "$refs"; then
             echo "::error::Tag $TAG already exists."
             exit 1
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m "$COMMIT_MESSAGE"
-          git tag "$TAG"
-          git push --atomic origin "HEAD:refs/heads/$DEFAULT_BRANCH" "refs/tags/$TAG:refs/tags/$TAG"
+          message=(-m "$COMMIT_MESSAGE")
+          if [[ "$CHANNEL" == test ]]; then
+            message+=(-m "Shooot-Test-Source: $SOURCE")
+          fi
+          commit=$(git commit-tree "$EXPECTED_TREE" -p "$SOURCE" "${message[@]}")
+          git tag "$TAG" "$commit"
+          targets=("refs/tags/$TAG:refs/tags/$TAG")
+          if [[ "$CHANNEL" == stable ]]; then
+            targets+=("$commit:refs/heads/main")
+          fi
+          git push --atomic origin "${targets[@]}"
           {
             printf '## Version pushed: %s\n\n' "$TAG"
             printf 'The SSH tag push automatically starts **Release macOS app** as a separate workflow run.\n'
